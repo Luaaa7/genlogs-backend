@@ -44,6 +44,10 @@ public class DespachoService {
     private final PlazoDespacho plazoDespacho;
     private final DespachoSstService despachoSstService;
 
+    /** Opcional: si no está (pruebas sueltas), la entrega se hace igual sin avisos. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AvisoEntregaDespacho avisoEntrega;
+
     @Transactional(readOnly = true)
     public List<DespachoResponse> listar() {
         return despachoRepository.findByStatusOrderByIdDespachoDesc(ACTIVO).stream()
@@ -127,7 +131,15 @@ public class DespachoService {
         despacho.setUserUpdate(usuario.getNombreUsuario());
         despacho.setProcessUpdate("AVANCE_DESPACHO");
         despacho.setDateUpdate(ahora);
-        return aRespuesta(despachoRepository.save(despacho));
+        Despacho guardado = despachoRepository.save(despacho);
+        if (destino == EtapaDespacho.ENTREGADO && avisoEntrega != null) {
+            try {
+                avisoEntrega.entregado(guardado);
+            } catch (RuntimeException ex) {
+                log.warn("El despacho {} se entregó, pero no se pudo avisar: {}", guardado.getIdDespacho(), ex.getMessage());
+            }
+        }
+        return aRespuesta(guardado);
     }
 
     private Despacho obtenerActivo(Long id) {

@@ -285,6 +285,42 @@ class DespachoServiceTest {
     }
 
     @Test
+    void alEntregarSeAvisaYSiElAvisoFallaLaEntregaSigue() {
+        Despacho guardado = listoParaSalir();
+        guardado.setEtapa(EtapaDespacho.EN_TRANSITO);
+        guardarDocumentosSst();
+        LocalDate vence = LocalDate.now(PlazoDespacho.LIMA).plusDays(10);
+        filasSst.add(sst(TipoSstDespacho.PASE, vence, "P-1"));
+        filasSst.add(sst(TipoSstDespacho.SCTR, vence, "S-1"));
+        AvisoEntregaDespacho aviso = org.mockito.Mockito.mock(AvisoEntregaDespacho.class);
+        org.mockito.Mockito.doThrow(new RuntimeException("correo caído")).when(aviso).entregado(any());
+        DespachoService servicio = servicio();
+        org.springframework.test.util.ReflectionTestUtils.setField(servicio, "avisoEntrega", aviso);
+
+        var respuesta = servicio.avanzar(15L, EtapaDespacho.ENTREGADO);
+
+        assertEquals(EtapaDespacho.ENTREGADO, respuesta.getEtapa());
+        verify(aviso).entregado(guardado);
+    }
+
+    @Test
+    void alSalirATransitoNoSeAvisaLaEntrega() {
+        Despacho guardado = listoParaSalir();
+        guardarDocumentosSst();
+        LocalDate vence = LocalDate.now(PlazoDespacho.LIMA).plusDays(10);
+        filasSst.add(sst(TipoSstDespacho.PASE, vence, "P-1"));
+        filasSst.add(sst(TipoSstDespacho.SCTR, vence, "S-1"));
+        guardado.setEtapa(EtapaDespacho.EN_PREPARACION);
+        AvisoEntregaDespacho aviso = org.mockito.Mockito.mock(AvisoEntregaDespacho.class);
+        DespachoService servicio = servicio();
+        org.springframework.test.util.ReflectionTestUtils.setField(servicio, "avisoEntrega", aviso);
+
+        servicio.avanzar(15L, EtapaDespacho.EN_TRANSITO);
+
+        org.mockito.Mockito.verify(aviso, org.mockito.Mockito.never()).entregado(any());
+    }
+
+    @Test
     void aduanaSoloEnImportadoYNoSeSaltaEtapa() {
         when(detalles.findByCotizacion(3L)).thenReturn(List.of(linea(OrigenRepuesto.NACIONAL)));
         servicio().crear(8L, inicio);
