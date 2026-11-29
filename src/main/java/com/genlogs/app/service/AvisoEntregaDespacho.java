@@ -12,7 +12,7 @@ import com.genlogs.app.repository.UsuarioRepository;
 
 /**
  * Cuando un despacho pasa a ENTREGADO: aviso en la campana a la Asistente Administrativa (para que
- * registre la factura) y al Jefe Administrativo, y un correo a los usuarios del cliente (el cliente
+ * la marque Atendida y se emita la factura) y al Jefe Administrativo, y un correo a los usuarios del cliente (el cliente
  * no tiene campana). Cada aviso va por separado: si uno falla, los demás salen y la entrega sigue.
  */
 @Component
@@ -34,7 +34,7 @@ public class AvisoEntregaDespacho {
         String titulo = "Despacho entregado " + orden;
 
         avisarRol(RolSistema.ASISTENTE_ADMINISTRATIVO, titulo,
-                "Se entregó el despacho de la orden " + orden + ". Ya puedes registrar la factura.", enlace);
+                "Se entregó el despacho de la orden " + orden + ". Ya puedes marcar la orden como Atendida: la factura se emite sola.", enlace);
         avisarRol(RolSistema.JEFE_ADMINISTRATIVO, titulo,
                 "Se entregó el despacho de la orden " + orden + ".", enlace);
         avisarCliente(despacho, orden);

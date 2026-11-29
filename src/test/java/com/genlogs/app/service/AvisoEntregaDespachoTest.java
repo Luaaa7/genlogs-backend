@@ -28,7 +28,7 @@ import com.genlogs.app.model.Usuario;
 import com.genlogs.app.repository.UsuarioRepository;
 
 /**
- * Cuando un despacho pasa a ENTREGADO: aviso en la campana a la Asistente Administrativa (para facturar)
+ * Cuando un despacho pasa a ENTREGADO: aviso en la campana a la Asistente Administrativa (para marcar la orden Atendida)
  * y al Jefe Administrativo, y correo a los usuarios del cliente. Un fallo de aviso no frena la entrega.
  */
 @ExtendWith(MockitoExtension.class)
@@ -63,7 +63,7 @@ class AvisoEntregaDespachoTest {
         aviso.entregado(despacho);
 
         verify(notificaciones).avisarRol(eq(RolSistema.ASISTENTE_ADMINISTRATIVO), eq(TipoAviso.DESPACHO_ENTREGADO),
-                contains("0047-10"), contains("factura"), eq("/despachos/2"), eq(false));
+                contains("0047-10"), contains("Atendida"), eq("/despachos/2"), eq(false));
     }
 
     @Test
