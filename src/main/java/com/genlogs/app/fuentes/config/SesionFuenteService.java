@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.genlogs.app.exception.BusinessException;
 import com.genlogs.app.exception.ResourceNotFoundException;
+import com.genlogs.app.fuentes.lectores.ApifyCliente;
 import com.genlogs.app.fuentes.lectores.SerpApiCliente;
 import com.genlogs.app.repository.UsuarioRepository;
 
@@ -39,14 +40,23 @@ public class SesionFuenteService {
     private final UsuarioRepository usuarioRepository;
 
     private SerpApiCliente serpApi;
+    private ApifyCliente apify;
+
+    @Autowired(required = false)
+    public void setApify(ApifyCliente apify) {
+        this.apify = apify;
+    }
 
     @Autowired(required = false)
     public void setSerpApi(SerpApiCliente serpApi) {
         this.serpApi = serpApi;
     }
 
-    /** eBay y Amazon con SerpApi configurado no usan login ni reglas de la tienda. */
+    /** eBay y Amazon con SerpApi, y Mercado Libre con Apify, no usan login ni reglas de la tienda. */
     boolean usaSerpApi(CodigoFuente codigo) {
+        if (codigo == CodigoFuente.MERCADO_LIBRE) {
+            return apify != null && apify.configurado();
+        }
         return serpApi != null && serpApi.configurado()
                 && (codigo == CodigoFuente.EBAY || codigo == CodigoFuente.AMAZON);
     }

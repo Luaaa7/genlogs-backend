@@ -61,6 +61,12 @@ public class MercadoLibreLector implements LectorFuenteEspecifico {
 
     private final LectorRemotoClient cliente;
     private final Clock reloj;
+    private ApifyCliente apify;
+
+    @Autowired(required = false)
+    public void setApify(ApifyCliente apify) {
+        this.apify = apify;
+    }
 
     @Autowired
     public MercadoLibreLector(LectorRemotoClient cliente) {
@@ -86,6 +92,9 @@ public class MercadoLibreLector implements LectorFuenteEspecifico {
         String texto = textoDeBusqueda(consulta);
         if (texto == null) {
             return ResultadoLectura.sinResultados();
+        }
+        if (apify != null && apify.configurado()) {
+            return apify.buscar(texto, numeroParteDe(consulta));
         }
         Map<String, Object> reglas = ReglasParaLector.de(selectores, PaginaSelector.BUSQUEDA,
                 MONEDA, SEPARADOR_DECIMAL);
@@ -196,6 +205,14 @@ public class MercadoLibreLector implements LectorFuenteEspecifico {
             // url_base mal escrita: se usa la de Mercado Libre Perú.
         }
         return URI.create(URL_BASE).getHost();
+    }
+
+    /** N.o de parte para el filtro de relevancia de Apify; null si la busqueda no es por N.o de parte. */
+    static String numeroParteDe(ConsultaBusqueda consulta) {
+        return switch (consulta.metodo()) {
+            case NUMERO_PARTE -> consulta.numeroParte();
+            default -> null;
+        };
     }
 
     private static String unir(String a, String b) {
