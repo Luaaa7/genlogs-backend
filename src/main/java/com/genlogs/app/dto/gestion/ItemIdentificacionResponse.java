@@ -19,5 +19,14 @@ public record ItemIdentificacionResponse(
         List<String> equivalentes,
         boolean confirmado,
         String confirmadoPor,
-        LocalDateTime fechaConfirmacion) {
+        LocalDateTime fechaConfirmacion,
+        /** Referencia vigente del ítem. Nulo si todavía no hay costo guardado. */
+        Long idSourcing,
+        String fuente,
+        /** Texto libre cuando la fuente es OTRO. */
+        String fuenteDetalle,
+        String moneda,
+        BigDecimal costoPuestoLima,
+        String origen,
+        boolean tieneCosto) {
 }

@@ -111,6 +111,53 @@ class OrigenLineaCotizacionTest {
     }
 
     @Test
+    void elCostoDeLaReferenciaViajaSiLaLineaNoLoRepite() {
+        HistorialSourcing ref = new HistorialSourcing();
+        ref.setCostoPuestoLima(new BigDecimal("395.00"));
+        ref.setOrigen("IMPORTADO");
+        when(entityManager.find(HistorialSourcing.class, 4L)).thenReturn(ref);
+        UnidadMedida unidad = new UnidadMedida();
+        unidad.setIdUnidadMedida(1);
+        when(unidades.findFirstByStatusOrderByIdUnidadMedidaAsc("A")).thenReturn(Optional.of(unidad));
+        CotizacionDetalleRequest req = new CotizacionDetalleRequest();
+        req.setDescripcion("filtro a medida");
+        req.setCantidad(BigDecimal.ONE);
+        req.setPrecioUnitario(new BigDecimal("500"));
+        req.setIdSourcing(4L);
+
+        CotizacionDetalle linea = servicio.construirLinea(new Cotizacion(), req, "ana");
+
+        assertEquals(0, new BigDecimal("395.00").compareTo(linea.getCostoUnitario()));
+        assertEquals(OrigenRepuesto.IMPORTADO, linea.getOrigen());
+        assertEquals(0, new BigDecimal("500").compareTo(linea.getPrecioUnitario()));
+        assertNull(linea.getMargenPorcentaje());
+    }
+
+    @Test
+    void elCostoEscritoEnLaLineaNoSePisaConElDeLaReferencia() {
+        HistorialSourcing ref = new HistorialSourcing();
+        ref.setCostoPuestoLima(new BigDecimal("395.00"));
+        ref.setOrigen("IMPORTADO");
+        when(entityManager.find(HistorialSourcing.class, 4L)).thenReturn(ref);
+        UnidadMedida unidad = new UnidadMedida();
+        unidad.setIdUnidadMedida(1);
+        when(unidades.findFirstByStatusOrderByIdUnidadMedidaAsc("A")).thenReturn(Optional.of(unidad));
+        CotizacionDetalleRequest req = new CotizacionDetalleRequest();
+        req.setDescripcion("filtro a medida");
+        req.setCantidad(BigDecimal.ONE);
+        req.setPrecioUnitario(new BigDecimal("150"));
+        req.setCostoUnitario(new BigDecimal("100"));
+        req.setOrigen(OrigenRepuesto.NACIONAL);
+        req.setIdSourcing(4L);
+
+        CotizacionDetalle linea = servicio.construirLinea(new Cotizacion(), req, "ana");
+
+        assertEquals(0, new BigDecimal("100").compareTo(linea.getCostoUnitario()));
+        assertEquals(OrigenRepuesto.NACIONAL, linea.getOrigen());
+        assertEquals(0, new BigDecimal("150").compareTo(linea.getPrecioUnitario()));
+    }
+
+    @Test
     void idSourcingInexistenteSeRechaza() {
         when(entityManager.find(HistorialSourcing.class, 4L)).thenReturn(null);
         UnidadMedida unidad = new UnidadMedida();

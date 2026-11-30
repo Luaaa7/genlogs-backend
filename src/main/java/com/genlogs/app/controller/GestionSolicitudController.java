@@ -20,10 +20,12 @@ import com.genlogs.app.dto.gestion.EventoSolicitudResponse;
 import com.genlogs.app.dto.gestion.ItemIdentificacionResponse;
 import com.genlogs.app.dto.gestion.PausarSolicitudRequest;
 import com.genlogs.app.dto.gestion.ReasignarSolicitudRequest;
+import com.genlogs.app.dto.gestion.RegistrarCostoItemRequest;
 import com.genlogs.app.dto.gestion.ReclasificarSolicitudRequest;
 import com.genlogs.app.dto.gestion.SolicitudInternaResponse;
 import com.genlogs.app.dto.gestion.SolicitudVencimientoResponse;
 import com.genlogs.app.dto.gestion.VincularCotizacionRequest;
+import com.genlogs.app.service.CostoItemSolicitudService;
 import com.genlogs.app.service.GestionSolicitudService;
 import com.genlogs.app.service.IdentificacionItemService;
 import com.genlogs.app.service.VencimientoSolicitudService;
@@ -42,8 +44,9 @@ import jakarta.validation.Valid;
  * PATCH /api/solicitudes/{id}/reasignar     {idUsuario}; solo el Jefe Adm.
  * GET   /api/solicitudes/{id}/historial     cada cambio, en orden
  * GET   /api/solicitudes/vencimiento        abiertas por vencimiento con semáforo (?soloMias=true)
- * GET   /api/solicitudes/{id}/items         repuestos con su identificación
+ * GET   /api/solicitudes/{id}/items         repuestos, con el costo vigente si ya se guardó
  * PUT   /api/solicitudes/{id}/items/{idItem}/numero-parte  confirma marca, N.º de parte y equivalentes
+ * PUT   /api/solicitudes/{id}/items/{idItem}/costo        costo hallado, sin URL; solo en EN_REVISION
  * 409 si la solicitud ya está cotizada, rechazada o cancelada, o no está en el estado que pide la acción.
  */
 @RestController
@@ -57,12 +60,14 @@ public class GestionSolicitudController {
     private final GestionSolicitudService gestion;
     private final VencimientoSolicitudService vencimientoService;
     private final IdentificacionItemService identificacion;
+    private final CostoItemSolicitudService costoItem;
 
     public GestionSolicitudController(GestionSolicitudService gestion, VencimientoSolicitudService vencimientoService,
-            IdentificacionItemService identificacion) {
+            IdentificacionItemService identificacion, CostoItemSolicitudService costoItem) {
         this.gestion = gestion;
         this.vencimientoService = vencimientoService;
         this.identificacion = identificacion;
+        this.costoItem = costoItem;
     }
 
     @GetMapping("/{id}")
@@ -124,6 +129,14 @@ public class GestionSolicitudController {
     @PreAuthorize(VEN)
     public ResponseEntity<List<ItemIdentificacionResponse>> items(@PathVariable Long id) {
         return ResponseEntity.ok(identificacion.items(id));
+    }
+
+    /** Costo hallado sin URL. Una sola referencia vigente por ítem; las anteriores quedan DESCARTADO. */
+    @PutMapping("/{id}/items/{idItem}/costo")
+    @PreAuthorize(GESTIONAN)
+    public ResponseEntity<ItemIdentificacionResponse> registrarCosto(@PathVariable Long id, @PathVariable Long idItem,
+            @Valid @RequestBody RegistrarCostoItemRequest request) {
+        return ResponseEntity.ok(costoItem.registrar(id, idItem, request));
     }
 
     /** El asistente confirma o corrige marca, N.º de parte, GTIN y equivalentes de un repuesto (D-01). */

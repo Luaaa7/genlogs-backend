@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -39,6 +41,7 @@ import com.genlogs.app.dto.CotizacionRequest;
 import com.genlogs.app.dto.CotizacionResponse;
 import com.genlogs.app.dto.EnviarCotizacionRequest;
 import com.genlogs.app.exception.BusinessException;
+import com.genlogs.app.exception.EstadoNoPermitidoException;
 import com.genlogs.app.model.Cliente;
 import com.genlogs.app.model.CondicionPago;
 import com.genlogs.app.model.EstadoCotizacion;
@@ -217,6 +220,33 @@ class CotizacionAltaTipoCambioTest {
         assertEquals(0, new BigDecimal("100").compareTo(lineas.getValue().getCostoUnitario()));
         assertEquals(0, new BigDecimal("20").compareTo(lineas.getValue().getMargenPorcentaje()));
         assertEquals(0, new BigDecimal("150.00").compareTo(lineas.getValue().getPrecioUnitario()));
+    }
+
+    @Test
+    void altaConSolicitudLaVinculaAntesDeSeguir() {
+        GestionSolicitudService gestion = mock(GestionSolicitudService.class);
+        servicio.setGestionSolicitud(gestion);
+        CotizacionRequest pedido = pedido();
+        pedido.setIdSolicitud(9L);
+
+        servicio.crear(pedido);
+
+        verify(gestion).vincularAlCrear(eq(9L), eq(guardada.get()));
+        assertEquals("COT-15", guardada.get().getCodigoCotizacion());
+    }
+
+    @Test
+    void altaConSolicitudQueYaTieneCotizacionResponde409() {
+        GestionSolicitudService gestion = mock(GestionSolicitudService.class);
+        servicio.setGestionSolicitud(gestion);
+        doThrow(new EstadoNoPermitidoException("La solicitud ya tiene la cotización COT-1"))
+                .when(gestion).vincularAlCrear(eq(9L), any());
+        CotizacionRequest pedido = pedido();
+        pedido.setIdSolicitud(9L);
+
+        EstadoNoPermitidoException error = assertThrows(EstadoNoPermitidoException.class, () -> servicio.crear(pedido));
+
+        assertEquals("La solicitud ya tiene la cotización COT-1", error.getMessage());
     }
 
     @Test

@@ -79,6 +79,7 @@ import lombok.RequiredArgsConstructor;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -143,6 +144,14 @@ public class CotizacionService {
     private final AvisoOrdenNoCreada avisoOrdenNoCreada;
     private final TipoCambioRepository tipoCambioRepository;
     private Clock clock = Clock.system(PlazoDespacho.LIMA);
+
+    /** No es final para no cambiar el constructor que arman las pruebas. Spring lo inyecta. */
+    private GestionSolicitudService gestionSolicitud;
+
+    @Autowired
+    void setGestionSolicitud(GestionSolicitudService gestionSolicitud) {
+        this.gestionSolicitud = gestionSolicitud;
+    }
 
     /** Solo para pruebas. */
     void setClock(Clock clock) {
@@ -229,7 +238,7 @@ public class CotizacionService {
         Integer idMoneda = resolverIdMoneda(request);
         Integer idCondicionPago = resolverIdCondicionPago(request);
         List<CotizacionDetalleRequest> lineas = resolverLineas(request);
-        // El costo no viaja en el request: el backend no valida su conversión.
+        // El costo y el margen llegan calculados: se validan y se guardan, no se recalculan.
         exigirImportes(lineas);
 
         Cliente cliente = clienteRepository.findById(idCliente)
@@ -300,6 +309,10 @@ public class CotizacionService {
         cotizacionDetalleRepository.flush();
 
         String codigoGenerado = resolverCodigoCotizacion(cotizacion);
+        if (request.getIdSolicitud() != null) {
+            cotizacion.setCodigoCotizacion(codigoGenerado);
+            gestionSolicitud.vincularAlCrear(request.getIdSolicitud(), cotizacion);
+        }
 
         SeguimientoCotizacion creada = registrarSeguimiento(
                 cotizacion, estadoBorrador, vendedor, "Cotización creada");
@@ -909,10 +922,21 @@ public class CotizacionService {
 
         aplicarOrigen(linea, req, false);
         if (req.getIdSourcing() != null) {
-            if (entityManager.find(com.genlogs.app.sourcing.HistorialSourcing.class, req.getIdSourcing()) == null) {
+            com.genlogs.app.sourcing.HistorialSourcing ref = entityManager.find(
+                    com.genlogs.app.sourcing.HistorialSourcing.class, req.getIdSourcing());
+            if (ref == null) {
                 throw new ResourceNotFoundException("No existe la referencia " + req.getIdSourcing());
             }
             linea.setIdSourcing(req.getIdSourcing());
+            if (linea.getCostoUnitario() == null && ref.getCostoPuestoLima() != null) {
+                linea.setCostoUnitario(ref.getCostoPuestoLima());
+            }
+            if (linea.getOrigen() == null) {
+                OrigenRepuesto delSourcing = codigoOrigen(ref.getOrigen());
+                if (delSourcing != null) {
+                    linea.setOrigen(delSourcing);
+                }
+            }
         }
         linea.setUserCreate(usuario);
         linea.setProcessCreate("ALTA_LINEA_COTIZACION");

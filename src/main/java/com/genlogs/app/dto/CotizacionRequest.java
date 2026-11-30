@@ -50,6 +50,12 @@ public class CotizacionRequest {
     /** Propuesta C1: fecha del tipo de cambio propuesto. Va junto con {@code tipoCambio}. */
     private LocalDate fechaTipoCambio;
 
+    /**
+     * Solicitud de la que nace esta cotización. Si viene, se liga en la misma transacción
+     * y la solicitud pasa a COTIZADA. Si ya tenía cotización, el alta responde 409.
+     */
+    private Long idSolicitud;
+
     /** Líneas de la cotización. Alias aceptado: {@code detalles}. */
     private List<@Valid CotizacionDetalleRequest> lineas;
     private List<@Valid CotizacionDetalleRequest> detalles;
