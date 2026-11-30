@@ -34,8 +34,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.genlogs.app.controller.CotizacionController;
 import com.genlogs.app.controller.PortalCotizacionController;
 import com.genlogs.app.dto.CambiarEstadoCotizacionRequest;
+import com.genlogs.app.dto.PortalCotizacionResponse;
 import com.genlogs.app.enums.RolSistema;
 import com.genlogs.app.exception.BusinessException;
+import com.genlogs.app.exception.ResourceNotFoundException;
 import com.genlogs.app.model.Auditable;
 import com.genlogs.app.model.Cliente;
 import com.genlogs.app.model.CondicionPago;
@@ -45,6 +47,7 @@ import com.genlogs.app.model.Departamento;
 import com.genlogs.app.model.Distrito;
 import com.genlogs.app.model.EstadoCotizacion;
 import com.genlogs.app.model.EstadoOrdenCompra;
+import com.genlogs.app.model.OrdenCompra;
 import com.genlogs.app.model.Moneda;
 import com.genlogs.app.model.Notificacion;
 import com.genlogs.app.model.Pais;
@@ -159,9 +162,41 @@ public class AprobacionOrdenIndependienteTest {
         var respuesta = portal.aprobar(id, null);
 
         assertEquals("Aceptada por el cliente", respuesta.getBody().getEstado());
+        assertNull(respuesta.getBody().getOrdenCompra());
         assertEquals("ACEPTADA_CLIENTE", codigoDe(id));
         assertEquals(0, ordenesDe(id));
         assertAvisoDeFallo(id);
+    }
+
+    @Test
+    void aceptarCreaLaOrdenYLaRespuestaYaTraeSuNumero() {
+        Long id = sembrar(true);
+        entrar(rastro.nombreUsuario, RolSistema.CLIENTE.name());
+
+        PortalCotizacionResponse body = portal.aprobar(id, null).getBody();
+        OrdenCompra orden = ordenDe(id);
+
+        assertEquals("ACEPTADA_CLIENTE", codigoDe(id));
+        assertEquals(orden.getNumeroOrdenCompra(), body.getOrdenCompra().getNumero());
+        assertEquals("Recibida", body.getOrdenCompra().getEstado());
+        assertEquals(orden.getFechaRecepcion(), body.getOrdenCompra().getFecha());
+
+        PortalCotizacionResponse detalle = portal.detalle(id).getBody();
+        assertEquals(orden.getNumeroOrdenCompra(), detalle.getOrdenCompra().getNumero());
+        assertEquals("Recibida", detalle.getOrdenCompra().getEstado());
+    }
+
+    @Test
+    void otroClienteNoVeLaOrdenDeLaCotizacionAjena() {
+        Long id = sembrar(true);
+        entrar(rastro.nombreUsuario, RolSistema.CLIENTE.name());
+        String numero = portal.aprobar(id, null).getBody().getOrdenCompra().getNumero();
+
+        entrar(sembrarOtroCliente(), RolSistema.CLIENTE.name());
+
+        assertThrows(ResourceNotFoundException.class, () -> portal.detalle(id));
+        assertTrue(portal.listar().getBody().stream().noneMatch(c -> id.equals(c.getId())
+                || (c.getOrdenCompra() != null && numero.equals(c.getOrdenCompra().getNumero()))));
     }
 
     @Test
@@ -338,6 +373,44 @@ public class AprobacionOrdenIndependienteTest {
                 .getCodigoEstado());
     }
 
+    private OrdenCompra ordenDe(Long id) {
+        return new TransactionTemplate(transactionManager).execute(status -> ordenCompraRepository.findAll().stream()
+                .filter(orden -> id.equals(orden.getCotizacion().getIdCotizacion()))
+                .filter(orden -> orden.getStatus() != null && orden.getStatus().startsWith("A"))
+                .findFirst()
+                .orElseThrow());
+    }
+
+    private String sembrarOtroCliente() {
+        int n = SERIE.getAndIncrement() + 700;
+        Tercero tercero = terceroRepository.save(auditar(new Tercero(), e -> {
+            e.setTipoDocumento(tipoDocumentoRepository.findById(rastro.tipoDocumento).orElseThrow());
+            e.setDistrito(distritoRepository.findById(rastro.distrito).orElseThrow());
+            e.setNumeroDocumento(String.format("2%010d", n));
+            e.setRazonSocial("Otra mina " + n);
+        }));
+        rastro.otroTercero = tercero.getIdTercero();
+        Cliente cliente = clienteRepository.save(auditar(new Cliente(), e -> {
+            e.setTercero(tercero);
+            e.setSectorEconomico(sectorEconomicoRepository.findById(rastro.sector).orElseThrow());
+            e.setSituacion("ACTIVO");
+        }));
+        rastro.otroCliente = cliente.getIdCliente();
+        Usuario usuario = usuarioRepository.save(auditar(new Usuario(), e -> {
+            e.setRol(rolRepository.findById(rastro.rol).orElseThrow());
+            e.setCliente(cliente);
+            e.setNombreUsuario("otro" + n);
+            e.setNombres("Otro cliente");
+            e.setCorreo("otro" + n + "@mina.pe");
+            e.setPasswordHash("{noop}demo");
+            e.setIniciales("OC");
+            e.setBloqueado(false);
+            e.setIntentosFallidos((short) 0);
+        }));
+        rastro.otroUsuario = usuario.getIdUsuario();
+        return usuario.getNombreUsuario();
+    }
+
     private long ordenesDe(Long id) {
         Long total = new TransactionTemplate(transactionManager).execute(status -> ordenCompraRepository.findAll().stream()
                 .filter(orden -> id.equals(orden.getCotizacion().getIdCotizacion()))
@@ -427,6 +500,9 @@ public class AprobacionOrdenIndependienteTest {
     }
 
     private void borrarCatalogo(Rastro datos) {
+        borrarUno("delete from Usuario u where u.idUsuario = :id", datos.otroUsuario);
+        borrarUno("delete from Cliente c where c.idCliente = :id", datos.otroCliente);
+        borrarUno("delete from Tercero t where t.idTercero = :id", datos.otroTercero);
         for (Long idUsuario : datos.destinatarios) {
             borrarUno("delete from Notificacion n where n.idUsuario = :id", idUsuario);
         }
@@ -483,6 +559,9 @@ public class AprobacionOrdenIndependienteTest {
         private Long usuario;
         private Long cliente;
         private Long tercero;
+        private Long otroUsuario;
+        private Long otroCliente;
+        private Long otroTercero;
         private Integer sector;
         private Integer condicion;
         private Integer moneda;

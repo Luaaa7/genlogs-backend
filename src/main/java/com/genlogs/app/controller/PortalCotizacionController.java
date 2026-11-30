@@ -42,10 +42,11 @@ public class PortalCotizacionController {
     @PostMapping("/{id}/aprobar")
     public ResponseEntity<PortalCotizacionResponse> aprobar(
             @PathVariable Long id, @RequestBody(required = false) DecisionPortalRequest request) {
-        PortalCotizacionResponse respuesta = portalCotizacionService.aprobar(id, request);
+        portalCotizacionService.aprobar(id, request);
         // La aprobación ya se confirmó. La orden va en otra transacción.
+        // Si falla, la cotización sigue aceptada y el detalle vuelve sin orden.
         cotizacionService.registrarOrdenSiAprobada(id, CodigoEstadoCotizacion.ACEPTADA_CLIENTE.name());
-        return ResponseEntity.ok(respuesta);
+        return ResponseEntity.ok(portalCotizacionService.detalle(id));
     }
 
     @PostMapping("/{id}/rechazar")

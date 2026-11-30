@@ -22,6 +22,7 @@ import com.genlogs.app.exception.ResourceNotFoundException;
 import com.genlogs.app.model.Cotizacion;
 import com.genlogs.app.model.CotizacionDetalle;
 import com.genlogs.app.model.EstadoCotizacion;
+import com.genlogs.app.model.OrdenCompra;
 import com.genlogs.app.model.SeguimientoCotizacion;
 import com.genlogs.app.model.Usuario;
 import com.genlogs.app.repository.CotizacionDetalleRepository;
@@ -226,11 +227,36 @@ public class PortalCotizacionService {
                 .numeroOcCliente(numeroOc(cotizacion.getIdCotizacion()))
                 .motivoAnulacion(motivoAnulacion(cotizacion));
         if (conLineas) {
+            builder.ordenCompra(ordenVisible(cotizacion.getIdCotizacion()));
             builder.lineas(cotizacionDetalleRepository.findByCotizacion(cotizacion.getIdCotizacion()).stream()
                     .map(PortalCotizacionService::linea)
                     .toList());
         }
         return builder.build();
+    }
+
+    /**
+     * Solo en el detalle. El listado no la consulta: sería una lectura por cotización.
+     * La cotización ya pasó el filtro del cliente autenticado.
+     */
+    private PortalCotizacionResponse.OrdenCompraPortal ordenVisible(Long idCotizacion) {
+        if (idCotizacion == null) {
+            return null;
+        }
+        List<OrdenCompra> ordenes = ordenCompraRepository.findActivasByCotizacion(idCotizacion);
+        if (ordenes == null || ordenes.isEmpty()) {
+            return null;
+        }
+        OrdenCompra orden = ordenes.get(0);
+        String numero = orden.getNumeroOrdenCompra();
+        if (numero == null || numero.isBlank()) {
+            return null;
+        }
+        return PortalCotizacionResponse.OrdenCompraPortal.builder()
+                .numero(numero.trim())
+                .estado(orden.getEstadoOrdenCompra() == null ? null : orden.getEstadoOrdenCompra().getNombreEstado())
+                .fecha(orden.getFechaRecepcion())
+                .build();
     }
 
     /** El comentario con el que se pasó a ANULADA. En otro estado no va. */

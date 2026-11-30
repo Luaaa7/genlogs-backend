@@ -2,18 +2,26 @@ package com.genlogs.app.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +41,8 @@ import com.genlogs.app.model.Cliente;
 import com.genlogs.app.model.Cotizacion;
 import com.genlogs.app.model.CotizacionDetalle;
 import com.genlogs.app.model.EstadoCotizacion;
+import com.genlogs.app.model.EstadoOrdenCompra;
+import com.genlogs.app.model.OrdenCompra;
 import com.genlogs.app.model.Producto;
 import com.genlogs.app.model.SeguimientoCotizacion;
 import com.genlogs.app.model.Usuario;
@@ -90,6 +100,8 @@ class PortalCotizacionServiceTest {
         assertEquals(1, lista.size());
         assertEquals(4L, lista.get(0).getId());
         assertEquals("Enviada", lista.get(0).getEstado());
+        assertNull(lista.get(0).getOrdenCompra());
+        verify(ordenCompraRepository, never()).findActivasByCotizacion(anyLong());
     }
 
     @Test
@@ -174,6 +186,37 @@ class PortalCotizacionServiceTest {
         assertFalse(json.contains("precioProveedor"));
         assertFalse(json.contains("tipoCambio"));
         assertFalse(json.contains("aviso"));
+    }
+
+    @Test
+    void elDetalleTraeLaOrdenActivaSinObservacionesNiSeguimiento() {
+        Cotizacion cotizacion = cotizacion(4L, mia, "ENVIADA");
+        cotizacion.setFechaCotizacion(null);
+        cotizacion.setFechaValidez(null);
+        when(cotizacionRepository.findById(4L)).thenReturn(Optional.of(cotizacion));
+        when(cotizacionRepository.findTotalesByCotizacion(4L)).thenReturn(Optional.empty());
+        when(cotizacionDetalleRepository.findByCotizacion(4L)).thenReturn(List.of());
+        when(ordenCompraRepository.numerosOcCliente(4L)).thenReturn(List.of());
+        OrdenCompra orden = new OrdenCompra();
+        orden.setNumeroOrdenCompra("0007-10");
+        orden.setFechaRecepcion(LocalDate.of(2026, 11, 30));
+        orden.setObservaciones("Registrada automáticamente. nota interna");
+        EstadoOrdenCompra estado = new EstadoOrdenCompra();
+        estado.setCodigoEstado("RECIBIDA");
+        estado.setNombreEstado("Recibida");
+        orden.setEstadoOrdenCompra(estado);
+        when(ordenCompraRepository.findActivasByCotizacion(4L)).thenReturn(List.of(orden));
+
+        PortalCotizacionResponse respuesta = servicio.detalle(4L);
+
+        assertEquals("0007-10", respuesta.getOrdenCompra().getNumero());
+        assertEquals("Recibida", respuesta.getOrdenCompra().getEstado());
+        assertEquals(LocalDate.of(2026, 11, 30), respuesta.getOrdenCompra().getFecha());
+        Set<String> campos = Arrays.stream(PortalCotizacionResponse.OrdenCompraPortal.class.getDeclaredFields())
+                .map(Field::getName)
+                .filter(nombre -> !nombre.contains("$"))
+                .collect(Collectors.toSet());
+        assertEquals(Set.of("numero", "estado", "fecha"), campos);
     }
 
     @Test
