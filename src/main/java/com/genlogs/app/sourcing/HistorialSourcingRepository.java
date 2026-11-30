@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -49,4 +50,17 @@ public interface HistorialSourcingRepository extends JpaRepository<HistorialSour
 
     /** Referencia de la que salió un producto de la vitrina (para conocer su costo puesto en Lima). */
     Optional<HistorialSourcing> findFirstByIdProductoOrderByCreadoEnDesc(Long idProducto);
+
+    /**
+     * Referencias que siguen vigentes (no DESCARTADO), la más reciente primero.
+     * Hay una sola vigente por ítem: al guardar un costo nuevo, las anteriores pasan a DESCARTADO.
+     */
+    @EntityGraph(attributePaths = {"moneda", "solicitudItem"})
+    @Query("""
+            SELECT h FROM HistorialSourcing h
+            WHERE h.solicitudItem.idSolicitudItem IN :ids
+              AND h.estado <> com.genlogs.app.sourcing.EstadoSourcing.DESCARTADO
+            ORDER BY h.creadoEn DESC, h.idSourcing DESC
+            """)
+    List<HistorialSourcing> vigentesDe(@Param("ids") Collection<Long> ids);
 }

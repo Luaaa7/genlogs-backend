@@ -126,6 +126,36 @@ class SolicitudCotizacionVinculoTest {
     }
 
     @Test
+    void alCrearLaCotizacionLaSolicitudQuedaCotizadaSinReclasificar() {
+        SolicitudCotizacion solicitud = solicitud(1L, "EN_REVISION", 10L);
+        solicitud.setReclasificaciones((short) 0);
+        Cotizacion cotizacion = cotizacion(50L, "COT-2026-50", 10L);
+        when(solicitudes.findById(1L)).thenReturn(Optional.of(solicitud));
+
+        servicio.vincularAlCrear(1L, cotizacion);
+
+        assertSame(cotizacion, solicitud.getCotizacion());
+        assertEquals("COTIZADA", solicitud.getEstadoSolicitud());
+        assertEquals((short) 0, solicitud.getReclasificaciones());
+        verify(solicitudes).save(solicitud);
+        verify(bitacora).registrar(eq(1L), eq(7L), eq(TipoEventoSolicitud.ESTADO), contains("→ COTIZADA"));
+    }
+
+    @Test
+    void alCrearSiYaTieneCotizacionResponde409YNoLaCambia() {
+        SolicitudCotizacion solicitud = solicitud(1L, "EN_REVISION", 10L);
+        solicitud.setCotizacion(cotizacion(40L, "COT-2026-40", 10L));
+        when(solicitudes.findById(1L)).thenReturn(Optional.of(solicitud));
+
+        EstadoNoPermitidoException error = assertThrows(EstadoNoPermitidoException.class,
+                () -> servicio.vincularAlCrear(1L, cotizacion(50L, "COT-2026-50", 10L)));
+
+        assertEquals("La solicitud ya tiene la cotización COT-2026-40", error.getMessage());
+        assertEquals(40L, solicitud.getCotizacion().getIdCotizacion());
+        verify(solicitudes, never()).save(any());
+    }
+
+    @Test
     void vincularUnaSolicitudYaCotizadaDa409() {
         when(solicitudes.findById(1L)).thenReturn(Optional.of(solicitud(1L, "COTIZADA", 10L)));
 

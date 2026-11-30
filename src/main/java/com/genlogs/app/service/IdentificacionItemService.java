@@ -1,6 +1,7 @@
 package com.genlogs.app.service;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -27,6 +28,8 @@ import com.genlogs.app.model.Usuario;
 import com.genlogs.app.repository.MarcaRepository;
 import com.genlogs.app.repository.SolicitudCotizacionRepository;
 import com.genlogs.app.repository.UsuarioRepository;
+import com.genlogs.app.sourcing.HistorialSourcing;
+import com.genlogs.app.sourcing.HistorialSourcingRepository;
 
 /**
  * BE-B · Confirmación del N.º de parte y equivalentes (D-01). Antes de buscar, el asistente
@@ -43,21 +46,25 @@ public class IdentificacionItemService {
     private final MarcaRepository marcaRepository;
     private final UsuarioRepository usuarioRepository;
     private final BitacoraSolicitud bitacora;
+    private final HistorialSourcingRepository historialRepository;
 
     public IdentificacionItemService(SolicitudCotizacionRepository solicitudRepository, MarcaRepository marcaRepository,
-            UsuarioRepository usuarioRepository, BitacoraSolicitud bitacora) {
+            UsuarioRepository usuarioRepository, BitacoraSolicitud bitacora,
+            HistorialSourcingRepository historialRepository) {
         this.solicitudRepository = solicitudRepository;
         this.marcaRepository = marcaRepository;
         this.usuarioRepository = usuarioRepository;
         this.bitacora = bitacora;
+        this.historialRepository = historialRepository;
     }
 
     @Transactional(readOnly = true)
     public List<ItemIdentificacionResponse> items(Long idSolicitud) {
-        return solicitud(idSolicitud).getItems().stream()
+        List<SolicitudItem> activos = solicitud(idSolicitud).getItems().stream()
                 .filter(i -> i.getStatus() != null && i.getStatus().trim().equals("A"))
-                .map(this::aRespuesta)
                 .toList();
+        Map<Long, HistorialSourcing> vigentes = vigentesDe(activos.stream().map(SolicitudItem::getIdSolicitudItem).toList());
+        return activos.stream().map(i -> aRespuesta(i, vigentes.get(i.getIdSolicitudItem()))).toList();
     }
 
     @Transactional
@@ -122,12 +129,46 @@ public class IdentificacionItemService {
     }
 
     private ItemIdentificacionResponse aRespuesta(SolicitudItem i) {
+        return aRespuesta(i, vigenteDe(i.getIdSolicitudItem()));
+    }
+
+    private ItemIdentificacionResponse aRespuesta(SolicitudItem i, HistorialSourcing vigente) {
         String confirmadoPor = i.getIdUsuarioConfirma() == null ? null
                 : usuarioRepository.findById(i.getIdUsuarioConfirma()).map(Usuario::getNombreUsuario).orElse(null);
+        boolean tieneCosto = vigente != null && vigente.getCostoPuestoLima() != null;
         return new ItemIdentificacionResponse(i.getIdSolicitudItem(), i.getDescripcion(), i.getCantidad(), i.getUnidad(),
                 i.getIdMarca(), marca(i), i.getNumeroParte(), i.getGtin(), i.getUrlFoto(), i.getIdProducto(),
                 i.getEquivalentes().stream().sorted().toList(), Boolean.TRUE.equals(i.getParteConfirmada()),
-                confirmadoPor, i.getFechaConfirmacion());
+                confirmadoPor, i.getFechaConfirmacion(),
+                vigente == null ? null : vigente.getIdSourcing(),
+                vigente == null ? null : vigente.getFuente(),
+                vigente == null ? null : vigente.getFuenteDetalle(),
+                vigente == null || vigente.getMoneda() == null ? null : vigente.getMoneda().getCodigoMoneda(),
+                vigente == null ? null : vigente.getCostoPuestoLima(),
+                vigente == null ? null : vigente.getOrigen(),
+                tieneCosto);
+    }
+
+    /** La primera de la consulta ya es la más reciente que no está descartada. */
+    private HistorialSourcing vigenteDe(Long idItem) {
+        if (idItem == null) {
+            return null;
+        }
+        return vigentesDe(List.of(idItem)).get(idItem);
+    }
+
+    private Map<Long, HistorialSourcing> vigentesDe(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, HistorialSourcing> vigentes = new HashMap<>();
+        for (HistorialSourcing h : historialRepository.vigentesDe(ids)) {
+            Long id = h.getSolicitudItem() == null ? null : h.getSolicitudItem().getIdSolicitudItem();
+            if (id != null) {
+                vigentes.putIfAbsent(id, h);
+            }
+        }
+        return vigentes;
     }
 
     private String marca(SolicitudItem i) {

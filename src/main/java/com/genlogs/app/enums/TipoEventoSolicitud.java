@@ -8,5 +8,7 @@ public enum TipoEventoSolicitud {
     REANUDA,
     RECLASIFICA,
     REASIGNA,
-    EDICION
+    EDICION,
+    /** El plazo pasó a IMPORTADO porque un ítem quedó importado. No suma reclasificaciones. */
+    PLAZO_AUTO
 }

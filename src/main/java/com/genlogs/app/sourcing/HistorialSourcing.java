@@ -35,12 +35,16 @@ public class HistorialSourcing {
     @JoinColumn(name = "id_solicitud_item")
     private SolicitudItem solicitudItem;
 
-    /** EBAY, MERCADO_LIBRE, AMAZON, ALIBABA o PROVEEDOR. */
+    /** EBAY, MERCADO_LIBRE, AMAZON, ALIEXPRESS, ALIBABA, PROVEEDOR u OTRO. */
     @Column(name = "fuente", nullable = false, length = 15)
     private String fuente;
 
+    /** Nombre libre cuando la fuente es OTRO. */
+    @Column(name = "fuente_detalle", length = 80)
+    private String fuenteDetalle;
+
     @Enumerated(EnumType.STRING)
-    @Column(name = "metodo", nullable = false, length = 10)
+    @Column(name = "metodo", nullable = false, length = 15)
     private MetodoBusqueda metodo;
 
     @Column(name = "consulta", columnDefinition = "TEXT")

@@ -25,6 +25,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
@@ -34,6 +35,7 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 import com.genlogs.app.dto.CotizacionResponse;
 import com.genlogs.app.service.CotizacionService;
+import com.genlogs.app.service.GestionSolicitudService;
 import com.genlogs.app.service.RespuestaClienteService;
 
 @SpringJUnitConfig(CotizacionActualizarPermisosTest.SeguridadMinima.class)
@@ -48,6 +50,10 @@ class CotizacionActualizarPermisosTest {
     @Autowired private WebApplicationContext contexto;
     @Autowired private CotizacionService servicio;
     @Autowired private RespuestaClienteService respuestas;
+
+    /** El setter de CotizacionService lo pide aunque el servicio esté mockeado. */
+    @MockitoBean
+    private GestionSolicitudService gestionSolicitud;
 
     private MockMvc mockMvc;
 

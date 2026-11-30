@@ -212,6 +212,33 @@ public class GestionSolicitudService {
     }
 
     /**
+     * La usa el alta de la cotización, en la misma transacción. Liga la solicitud, la pasa a COTIZADA
+     * y lo anota en la bitácora. Si ya tenía cotización, responde 409 y no la cambia.
+     */
+    @Transactional
+    public void vincularAlCrear(Long idSolicitud, Cotizacion cotizacion) {
+        Usuario yo = usuarioActual();
+        SolicitudCotizacion s = abierta(idSolicitud);
+        if (s.getCotizacion() != null) {
+            String codigo = s.getCotizacion().getCodigoCotizacion();
+            throw new EstadoNoPermitidoException(codigo == null || codigo.isBlank()
+                    ? "La solicitud ya tiene una cotización"
+                    : "La solicitud ya tiene la cotización " + codigo);
+        }
+        if (cotizacion.getCliente() == null || s.getCliente() == null
+                || !s.getCliente().getIdCliente().equals(cotizacion.getCliente().getIdCliente())) {
+            throw new BusinessException("La cotización debe ser del mismo cliente que la solicitud");
+        }
+        String anterior = s.getEstadoSolicitud();
+        String codigo = cotizacion.getCodigoCotizacion() == null ? "" : cotizacion.getCodigoCotizacion();
+        s.setCotizacion(cotizacion);
+        s.setEstadoSolicitud(EstadoSolicitud.COTIZADA.name());
+        guardar(s, yo, "SOLICITUD_COTIZADA_AL_CREAR");
+        bitacora.registrar(idSolicitud, yo.getIdUsuario(), TipoEventoSolicitud.ESTADO,
+                anterior + " → COTIZADA (cotización " + codigo + " creada desde la solicitud)");
+    }
+
+    /**
      * Cuando el Jefe aprueba una cotización que nació de una solicitud, la solicitud pasa a COTIZADA.
      * Si la cotización no viene de una solicitud, o ya estaba cotizada, no hace nada.
      */

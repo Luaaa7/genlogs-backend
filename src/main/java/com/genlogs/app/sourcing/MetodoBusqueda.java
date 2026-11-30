@@ -6,5 +6,5 @@ package com.genlogs.app.sourcing;
  * y borra esta.
  */
 public enum MetodoBusqueda {
-    NUMERO_PARTE, GTIN, PALABRAS, IMAGEN, URL
+    NUMERO_PARTE, GTIN, PALABRAS, IMAGEN, URL, MANUAL
 }
