@@ -36,7 +36,20 @@ public class PortalCotizacionResponse {
     private String numeroOcCliente;
     /** Motivo exigido al anular. Solo cuando el estado es ANULADA. */
     private String motivoAnulacion;
+    /** Orden activa de esta cotización. Nula si todavía no existe. */
+    private OrdenCompraPortal ordenCompra;
     private List<Linea> lineas;
+
+    /** Solo número, nombre del estado y fecha. Sin observaciones ni seguimiento. */
+    @Getter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class OrdenCompraPortal {
+        private String numero;
+        private String estado;
+        private LocalDate fecha;
+    }
 
     @Getter
     @Builder

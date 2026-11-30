@@ -26,6 +26,16 @@ public interface OrdenCompraRepository extends JpaRepository<OrdenCompra, Long> 
             """)
     List<String> numerosOcCliente(@Param("id") Long id);
 
+    /** Orden activa de una cotización, la más reciente primero. No trae el seguimiento. */
+    @Query("""
+            SELECT o FROM OrdenCompra o
+            JOIN FETCH o.estadoOrdenCompra
+            WHERE o.cotizacion.idCotizacion = :id
+              AND o.status = 'A'
+            ORDER BY o.idOrdenCompra DESC
+            """)
+    List<OrdenCompra> findActivasByCotizacion(@Param("id") Long id);
+
     @org.springframework.data.jpa.repository.Query("SELECT o.numeroOrdenCompra FROM OrdenCompra o")
     List<String> todosLosNumeros();
 
