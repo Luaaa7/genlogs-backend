@@ -94,6 +94,14 @@ public class SolicitudCotizacion extends Auditable {
     @JoinColumn(name = "id_usuario_asignado")
     private Usuario usuarioAsignado;
 
+    /** Categoría interna al marcarla no cotizable. El portal no la muestra. */
+    @Column(name = "motivo_no_cotizable", length = 30)
+    private String motivoNoCotizable;
+
+    /** Texto que ve el cliente cuando la solicitud queda RECHAZADA por no poder cotizarse. */
+    @Column(name = "mensaje_cliente", length = 500)
+    private String mensajeCliente;
+
     @OneToMany(mappedBy = "solicitud", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     @ToString.Exclude
