@@ -192,6 +192,29 @@ public class VitrinaService {
     }
 
     /**
+     * Verifica una foto que ya está en el producto (p. ej. subida desde el catálogo de repuestos), sin
+     * volver a subirla: la misma imagen pasa a mostrarse en la landing y el portal (RF-79). Una foto ya
+     * verificada no cambia de fuente ni de verificador.
+     */
+    @Transactional
+    public ProductoVitrinaResponse verificarImagen(Long idProducto, Long idImagen, VerificarImagenRequest req) {
+        productoActivo(idProducto);
+        ProductoImagen imagen = productoImagenRepository.findByProducto_IdProductoAndStatus(idProducto, "A").stream()
+                .filter(i -> idImagen.equals(i.getIdProductoImagen()))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("No existe la imagen " + idImagen + " en el producto"));
+        if (!imagen.estaVerificada()) {
+            imagen.setFuenteImagen(req.fuente());
+            imagen.setVerificadaPor(usuarioActual());
+            imagen.setVerificadaEn(LocalDateTime.now());
+            imagen.setUserUpdate(nombreUsuario());
+            imagen.setProcessUpdate("VITRINA_VERIFICAR_IMAGEN");
+            productoImagenRepository.save(imagen);
+        }
+        return detalle(idProducto);
+    }
+
+    /**
      * Publica el producto. Exige categoría, unidad, precio y al menos una foto
      * verificada. Si el margen está fuera de rango, solo el Jefe Adm. publica (D-26).
      */

@@ -4,6 +4,7 @@ import com.genlogs.app.enums.EstadoPublicacion;
 import com.genlogs.app.vitrina.dto.ConvertirProductoRequest;
 import com.genlogs.app.vitrina.dto.ImagenProductoRequest;
 import com.genlogs.app.vitrina.dto.ProductoVitrinaResponse;
+import com.genlogs.app.vitrina.dto.VerificarImagenRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -52,6 +53,15 @@ public class VitrinaController {
     public ResponseEntity<ProductoVitrinaResponse> agregarImagen(@PathVariable Long idProducto,
                                                                  @Valid @RequestBody ImagenProductoRequest request) {
         return ResponseEntity.ok(vitrinaService.agregarImagen(idProducto, request));
+    }
+
+    /** Verifica una foto que ya tiene el producto (del catálogo), sin volver a subirla (RF-79). */
+    @PostMapping("/{idProducto}/imagenes/{idImagen}/verificar")
+    @PreAuthorize("hasRole('ASISTENTE_LOGISTICO')")
+    public ResponseEntity<ProductoVitrinaResponse> verificarImagen(@PathVariable Long idProducto,
+                                                                   @PathVariable Long idImagen,
+                                                                   @Valid @RequestBody VerificarImagenRequest request) {
+        return ResponseEntity.ok(vitrinaService.verificarImagen(idProducto, idImagen, request));
     }
 
     /** Con margen fuera de rango solo publica el Jefe Adm. (lo valida el servicio, D-26). */
