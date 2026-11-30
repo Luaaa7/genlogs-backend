@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -28,6 +30,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import jakarta.persistence.EntityManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.genlogs.app.dto.ConfirmarSstRequest;
 import com.genlogs.app.enums.EtapaDespacho;
@@ -282,6 +285,42 @@ class DespachoServiceTest {
 
         assertEquals(EtapaDespacho.ENTREGADO, respuesta.getEtapa());
         assertEquals(EtapaDespacho.ENTREGADO, guardado.getEtapa());
+    }
+
+    @Test
+    void alEntregarSeAvisaYSiElAvisoFallaLaEntregaSigue() {
+        Despacho guardado = listoParaSalir();
+        guardado.setEtapa(EtapaDespacho.EN_TRANSITO);
+        guardarDocumentosSst();
+        LocalDate vence = LocalDate.now(PlazoDespacho.LIMA).plusDays(10);
+        filasSst.add(sst(TipoSstDespacho.PASE, vence, "P-1"));
+        filasSst.add(sst(TipoSstDespacho.SCTR, vence, "S-1"));
+        AvisoEntregaDespacho aviso = mock(AvisoEntregaDespacho.class);
+        doThrow(new RuntimeException("correo caído")).when(aviso).entregado(any());
+        DespachoService servicio = servicio();
+        ReflectionTestUtils.setField(servicio, "avisoEntrega", aviso);
+
+        var respuesta = servicio.avanzar(15L, EtapaDespacho.ENTREGADO);
+
+        assertEquals(EtapaDespacho.ENTREGADO, respuesta.getEtapa());
+        verify(aviso).entregado(guardado);
+    }
+
+    @Test
+    void alSalirATransitoNoSeAvisaLaEntrega() {
+        Despacho guardado = listoParaSalir();
+        guardarDocumentosSst();
+        LocalDate vence = LocalDate.now(PlazoDespacho.LIMA).plusDays(10);
+        filasSst.add(sst(TipoSstDespacho.PASE, vence, "P-1"));
+        filasSst.add(sst(TipoSstDespacho.SCTR, vence, "S-1"));
+        guardado.setEtapa(EtapaDespacho.EN_PREPARACION);
+        AvisoEntregaDespacho aviso = mock(AvisoEntregaDespacho.class);
+        DespachoService servicio = servicio();
+        ReflectionTestUtils.setField(servicio, "avisoEntrega", aviso);
+
+        servicio.avanzar(15L, EtapaDespacho.EN_TRANSITO);
+
+        verify(aviso, never()).entregado(any());
     }
 
     @Test
