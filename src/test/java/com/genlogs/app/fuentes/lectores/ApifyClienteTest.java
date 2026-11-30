@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 
 class ApifyClienteTest {
@@ -42,5 +45,23 @@ class ApifyClienteTest {
         assertEquals("29.9", ApifyCliente.precio(29.9));
         assertEquals("90", ApifyCliente.precio(90));
         assertNull(ApifyCliente.precio(null));
+    }
+
+    @Test
+    void reconoceLasCorridasTerminadas() {
+        assertTrue(ApifyCliente.terminado("SUCCEEDED"));
+        assertTrue(ApifyCliente.terminado("TIMED-OUT"));
+        assertFalse(ApifyCliente.terminado("RUNNING"));
+        assertFalse(ApifyCliente.terminado(null));
+    }
+
+    @Test
+    void fichasDeFiltraYSaltaIncompletos() {
+        List<?> items = List.of(
+                Map.of("title", "Filtro De Petroleo Fleetguard Ff5380 Cummins", "url", "https://a", "price", 29.9, "currency", "PEN"),
+                Map.of("title", "Batidora Raf 4 en 1", "url", "https://b", "price", 107.5),
+                Map.of("title", "Filtro FF5380 sin enlace"));
+        assertEquals(1, ApifyCliente.fichasDe(items, "FF5380").size());
+        assertEquals(0, ApifyCliente.fichasDe(null, "FF5380").size());
     }
 }
