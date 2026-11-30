@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -28,6 +30,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import jakarta.persistence.EntityManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.genlogs.app.dto.ConfirmarSstRequest;
 import com.genlogs.app.enums.EtapaDespacho;
@@ -292,10 +295,10 @@ class DespachoServiceTest {
         LocalDate vence = LocalDate.now(PlazoDespacho.LIMA).plusDays(10);
         filasSst.add(sst(TipoSstDespacho.PASE, vence, "P-1"));
         filasSst.add(sst(TipoSstDespacho.SCTR, vence, "S-1"));
-        AvisoEntregaDespacho aviso = org.mockito.Mockito.mock(AvisoEntregaDespacho.class);
-        org.mockito.Mockito.doThrow(new RuntimeException("correo caído")).when(aviso).entregado(any());
+        AvisoEntregaDespacho aviso = mock(AvisoEntregaDespacho.class);
+        doThrow(new RuntimeException("correo caído")).when(aviso).entregado(any());
         DespachoService servicio = servicio();
-        org.springframework.test.util.ReflectionTestUtils.setField(servicio, "avisoEntrega", aviso);
+        ReflectionTestUtils.setField(servicio, "avisoEntrega", aviso);
 
         var respuesta = servicio.avanzar(15L, EtapaDespacho.ENTREGADO);
 
@@ -311,13 +314,13 @@ class DespachoServiceTest {
         filasSst.add(sst(TipoSstDespacho.PASE, vence, "P-1"));
         filasSst.add(sst(TipoSstDespacho.SCTR, vence, "S-1"));
         guardado.setEtapa(EtapaDespacho.EN_PREPARACION);
-        AvisoEntregaDespacho aviso = org.mockito.Mockito.mock(AvisoEntregaDespacho.class);
+        AvisoEntregaDespacho aviso = mock(AvisoEntregaDespacho.class);
         DespachoService servicio = servicio();
-        org.springframework.test.util.ReflectionTestUtils.setField(servicio, "avisoEntrega", aviso);
+        ReflectionTestUtils.setField(servicio, "avisoEntrega", aviso);
 
         servicio.avanzar(15L, EtapaDespacho.EN_TRANSITO);
 
-        org.mockito.Mockito.verify(aviso, org.mockito.Mockito.never()).entregado(any());
+        verify(aviso, never()).entregado(any());
     }
 
     @Test

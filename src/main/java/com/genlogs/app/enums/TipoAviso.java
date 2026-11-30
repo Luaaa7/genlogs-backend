@@ -37,7 +37,7 @@ public enum TipoAviso {
     COTIZACION_APROBADA,
     /** El Jefe devolvió la cotización para corregir: aviso a quien la preparó. */
     COTIZACION_DEVUELTA,
-    /** El despacho pasó a ENTREGADO: aviso a la Asistente Administrativa (factura) y al Jefe Administrativo. */
+    /** El despacho pasó a ENTREGADO: aviso a la Asistente Administrativa (marcar la orden Atendida) y al Jefe Administrativo. */
     DESPACHO_ENTREGADO,
     GENERAL
 }
