@@ -23,7 +23,9 @@ public record SolicitudInternaResponse(
         UsuarioResumen asignado,
         Long idCliente,
         Long idCotizacion,
-        String codigoCotizacion) {
+        String codigoCotizacion,
+        String motivoNoCotizable,
+        String mensajeCliente) {
 
     public record UsuarioResumen(Long idUsuario, String nombreUsuario, String nombres) {
     }

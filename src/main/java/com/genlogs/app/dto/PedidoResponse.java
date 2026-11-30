@@ -33,5 +33,7 @@ public class PedidoResponse {
     private Long idCotizacion;
     private String asunto;
     private String descripcion;
+    /** Texto para el cliente cuando el pedido quedó RECHAZADA. No incluye el motivo interno. */
+    private String mensajeNoCotizable;
     private List<PedidoItemResponse> items;
 }
