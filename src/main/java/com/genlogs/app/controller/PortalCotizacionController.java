@@ -68,4 +68,10 @@ public class PortalCotizacionController {
             @PathVariable Long id, @RequestBody(required = false) DecisionPortalRequest request) {
         return ResponseEntity.ok(portalCotizacionService.rechazar(id, request));
     }
+
+    @PostMapping("/{id}/cambios")
+    public ResponseEntity<PortalCotizacionResponse> pedirCambios(
+            @PathVariable Long id, @RequestBody DecisionPortalRequest request) {
+        return ResponseEntity.ok(portalCotizacionService.pedirCambios(id, request));
+    }
 }

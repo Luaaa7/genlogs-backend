@@ -42,6 +42,10 @@ public class PortalCotizacionService {
     private static final String NO_ENCONTRADA = "Cotización no encontrada";
     private static final String YA_RESUELTA = "Esta cotización ya no se puede aprobar ni rechazar";
     private static final String VENCIDA = "La cotización está vencida";
+    private static final String MOTIVO_CAMBIOS = "Indica qué cambios quieres en la cotización.";
+    private static final String MOTIVO_RECHAZO = "Indica por qué no aceptas la cotización.";
+    private static final int MOTIVO_MIN = 10;
+    private static final int MOTIVO_MAX = 300;
 
     private static final Set<String> OCULTAS = Set.of(
             CodigoEstadoCotizacion.BORRADOR.name(),
@@ -87,7 +91,15 @@ public class PortalCotizacionService {
 
     @Transactional
     public PortalCotizacionResponse rechazar(Long id, DecisionPortalRequest request) {
-        return decidir(id, CodigoEstadoCotizacion.RECHAZADA, "RECHAZO_PORTAL", texto(request, "Rechazada por el cliente"));
+        return decidirConMotivo(id, CodigoEstadoCotizacion.RECHAZADA, "RECHAZO_PORTAL",
+                "Rechazada por el cliente. ", request, MOTIVO_RECHAZO);
+    }
+
+    /** El cliente pide una nueva propuesta: pasa a EN_NEGOCIACION. */
+    @Transactional
+    public PortalCotizacionResponse pedirCambios(Long id, DecisionPortalRequest request) {
+        return decidirConMotivo(id, CodigoEstadoCotizacion.EN_NEGOCIACION, "CAMBIOS_PORTAL",
+                "El cliente pidió cambios. ", request, MOTIVO_CAMBIOS);
     }
 
     /**
@@ -147,6 +159,21 @@ public class PortalCotizacionService {
         Usuario usuario = exigirCliente();
         Cotizacion cotizacion = visible(id, usuario.getCliente().getIdCliente());
         aplicarDecisionCliente(cotizacion, destino, usuario, comentario, proceso);
+        return aRespuesta(cotizacion, true);
+    }
+
+    private PortalCotizacionResponse decidirConMotivo(
+            Long id,
+            CodigoEstadoCotizacion destino,
+            String proceso,
+            String prefijo,
+            DecisionPortalRequest request,
+            String vacio) {
+        Usuario usuario = exigirCliente();
+        Cotizacion cotizacion = visible(id, usuario.getCliente().getIdCliente());
+        exigirDecidible(cotizacion);
+        String motivo = exigirMotivo(request, vacio);
+        aplicarDecisionCliente(cotizacion, destino, usuario, prefijo + motivo, proceso);
         return aRespuesta(cotizacion, true);
     }
 
@@ -256,6 +283,17 @@ public class PortalCotizacionService {
             return base;
         }
         return base + ". " + request.getMotivo().trim();
+    }
+
+    private static String exigirMotivo(DecisionPortalRequest request, String vacio) {
+        String motivo = request == null || request.getMotivo() == null ? "" : request.getMotivo().trim();
+        if (motivo.length() < MOTIVO_MIN) {
+            throw new BusinessException(vacio);
+        }
+        if (motivo.length() > MOTIVO_MAX) {
+            throw new BusinessException("El mensaje no puede pasar de " + MOTIVO_MAX + " caracteres.");
+        }
+        return motivo;
     }
 
     private PortalCotizacionResponse aRespuesta(Cotizacion cotizacion, boolean conLineas) {
