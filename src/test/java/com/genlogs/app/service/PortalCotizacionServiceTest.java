@@ -33,6 +33,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.genlogs.app.dto.DecisionPortalRequest;
 import com.genlogs.app.dto.PortalCotizacionResponse;
 import com.genlogs.app.enums.OrigenRepuesto;
 import com.genlogs.app.exception.BusinessException;
@@ -177,6 +178,50 @@ class PortalCotizacionServiceTest {
         assertEquals("Esta cotización ya no se puede aprobar ni rechazar", alAprobar.getMessage());
         assertEquals("Esta cotización ya no se puede aprobar ni rechazar", alRechazar.getMessage());
         assertEquals("VENCIDA", cotizacion.getEstadoCotizacion().getCodigoEstado());
+    }
+
+    @Test
+    void pedirCambiosPasaANegociacionConLaRecomendacion() {
+        Cotizacion cotizacion = cotizacion(14L, mia, "ENVIADA");
+        when(cotizacionRepository.findById(14L)).thenReturn(Optional.of(cotizacion));
+        when(estadoCotizacionRepository.findByCodigoEstado("EN_NEGOCIACION"))
+                .thenReturn(Optional.of(estado("EN_NEGOCIACION")));
+        when(cotizacionRepository.findTotalesByCotizacion(14L)).thenReturn(Optional.empty());
+        when(cotizacionDetalleRepository.findByCotizacion(14L)).thenReturn(List.of());
+
+        PortalCotizacionResponse respuesta = servicio.pedirCambios(14L, conMotivo(
+                "El precio no se ajusta a nuestro presupuesto. ¿Pueden mejorar la oferta?"));
+
+        assertEquals("EN_NEGOCIACION", cotizacion.getEstadoCotizacion().getCodigoEstado());
+        assertEquals("En negociación", respuesta.getEstado());
+        assertEquals("EN_NEGOCIACION", respuesta.getCodigoEstado());
+        assertTrue(respuesta.isPuedeDecidir());
+    }
+
+    @Test
+    void pedirCambiosSinMotivoLanza() {
+        Cotizacion cotizacion = cotizacion(15L, mia, "ENVIADA");
+        when(cotizacionRepository.findById(15L)).thenReturn(Optional.of(cotizacion));
+
+        BusinessException corto = assertThrows(BusinessException.class, () -> servicio.pedirCambios(15L, conMotivo("corto")));
+        assertEquals("Indica qué cambios quieres en la cotización.", corto.getMessage());
+        assertEquals("ENVIADA", cotizacion.getEstadoCotizacion().getCodigoEstado());
+    }
+
+    @Test
+    void noAceptarConMotivoPasaARechazada() {
+        Cotizacion cotizacion = cotizacion(16L, mia, "ENVIADA");
+        when(cotizacionRepository.findById(16L)).thenReturn(Optional.of(cotizacion));
+        when(estadoCotizacionRepository.findByCodigoEstado("RECHAZADA")).thenReturn(Optional.of(estado("RECHAZADA")));
+        when(cotizacionRepository.findTotalesByCotizacion(16L)).thenReturn(Optional.empty());
+        when(cotizacionDetalleRepository.findByCotizacion(16L)).thenReturn(List.of());
+
+        PortalCotizacionResponse respuesta = servicio.rechazar(16L, conMotivo(
+                "El precio supera nuestro presupuesto y no podemos aceptar esta cotización."));
+
+        assertEquals("RECHAZADA", cotizacion.getEstadoCotizacion().getCodigoEstado());
+        assertEquals("Rechazada", respuesta.getEstado());
+        assertFalse(respuesta.isPuedeDecidir());
     }
 
     @Test
@@ -416,12 +461,24 @@ class PortalCotizacionServiceTest {
         };
     }
 
+    private static DecisionPortalRequest conMotivo(String motivo) {
+        DecisionPortalRequest request = new DecisionPortalRequest();
+        request.setMotivo(motivo);
+        return request;
+    }
+
     private static EstadoCotizacion estado(String codigo) {
         EstadoCotizacion estado = new EstadoCotizacion();
         estado.setCodigoEstado(codigo);
         estado.setNombreEstado("Enviada");
         if ("ACEPTADA_CLIENTE".equals(codigo)) {
             estado.setNombreEstado("Aceptada por el cliente");
+        }
+        if ("EN_NEGOCIACION".equals(codigo)) {
+            estado.setNombreEstado("En negociación");
+        }
+        if ("RECHAZADA".equals(codigo)) {
+            estado.setNombreEstado("Rechazada");
         }
         return estado;
     }
