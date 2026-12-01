@@ -14,7 +14,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 
     Optional<Usuario> findByNombreUsuario(String nombreUsuario);
 
-    @EntityGraph(attributePaths = "cliente")
+    @EntityGraph(attributePaths = {"cliente", "cliente.tercero", "cliente.tercero.tipoDocumento"})
     Optional<Usuario> findWithClienteByNombreUsuario(String nombreUsuario);
 
     /** Ingreso del cliente al portal: se busca por correo (único) con su rol. */

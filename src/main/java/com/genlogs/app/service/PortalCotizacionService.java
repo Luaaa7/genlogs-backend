@@ -13,6 +13,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.genlogs.app.dto.DecisionPortalRequest;
 import com.genlogs.app.dto.PortalCotizacionResponse;
@@ -53,6 +54,7 @@ public class PortalCotizacionService {
     private final EstadoCotizacionRepository estadoCotizacionRepository;
     private final SeguimientoCotizacionRepository seguimientoCotizacionRepository;
     private final OrdenCompraRepository ordenCompraRepository;
+    private final OrdenCompraService ordenCompraService;
     private Clock clock = Clock.system(PlazoDespacho.LIMA);
 
     /** Solo para pruebas. */
@@ -86,6 +88,59 @@ public class PortalCotizacionService {
     @Transactional
     public PortalCotizacionResponse rechazar(Long id, DecisionPortalRequest request) {
         return decidir(id, CodigoEstadoCotizacion.RECHAZADA, "RECHAZO_PORTAL", texto(request, "Rechazada por el cliente"));
+    }
+
+    /**
+     * Tras crear la orden automática: guarda el N.º de OC del cliente si lo mandó al aprobar.
+     * Si la orden aún no existe, el detalle vuelve igual; el cliente puede reintentar en /oc-cliente.
+     */
+    public PortalCotizacionResponse guardarNumeroOcCliente(Long id, String numero) {
+        if (numero == null || numero.isBlank()) {
+            return detalle(id);
+        }
+        try {
+            return registrarOcCliente(id, numero, null);
+        } catch (BusinessException e) {
+            return detalle(id);
+        }
+    }
+
+    /** Número y/o PDF de la OC de la minera, cuando la cotización ya está aceptada. */
+    @Transactional
+    public PortalCotizacionResponse registrarOcCliente(Long id, String numero, MultipartFile archivo) {
+        String numeroLimpio = numero == null ? "" : numero.trim();
+        boolean hayArchivo = archivo != null && !archivo.isEmpty();
+        if (numeroLimpio.isEmpty() && !hayArchivo) {
+            throw new BusinessException("Indica el N.º de tu orden de compra o adjunta el PDF.");
+        }
+        Cotizacion cotizacion = visible(id);
+        String codigo = cotizacion.getEstadoCotizacion() == null
+                ? null : cotizacion.getEstadoCotizacion().getCodigoEstado();
+        if (!CodigoEstadoCotizacion.esAceptacionCliente(codigo)) {
+            throw new BusinessException("Primero debes aceptar la cotización para registrar tu orden de compra.");
+        }
+        OrdenCompra orden = ordenCompraRepository
+                .findFirstByCotizacion_IdCotizacionAndStatusOrderByIdOrdenCompraDesc(id, "A")
+                .orElseThrow(() -> new BusinessException(
+                        "Todavía estamos generando tu orden. Intenta de nuevo en un momento."));
+        if (hayArchivo) {
+            ordenCompraService.agregarArchivo(orden.getIdOrdenCompra(), archivo);
+        }
+        if (!numeroLimpio.isEmpty()) {
+            aplicarNumeroOcCliente(orden.getIdOrdenCompra(), numeroLimpio);
+        }
+        return detalle(id);
+    }
+
+    private void aplicarNumeroOcCliente(Long idOrden, String numero) {
+        OrdenCompra orden = ordenCompraRepository.findById(idOrden)
+                .orElseThrow(() -> new ResourceNotFoundException("Orden no encontrada"));
+        orden.setNumeroOcCliente(numero);
+        Usuario usuario = exigirCliente();
+        orden.setUserUpdate(usuario.getNombreUsuario());
+        orden.setProcessUpdate("OC_CLIENTE_PORTAL");
+        orden.setDateUpdate(LocalDateTime.now());
+        ordenCompraRepository.save(orden);
     }
 
     private PortalCotizacionResponse decidir(Long id, CodigoEstadoCotizacion destino, String proceso, String comentario) {

@@ -303,6 +303,14 @@ public class PortalClienteService {
         return tipoDocumento != null && "DNI".equalsIgnoreCase(tipoDocumento.trim());
     }
 
+    private static String tipoDocumentoDe(Cliente cliente) {
+        if (cliente == null || cliente.getTercero() == null || cliente.getTercero().getTipoDocumento() == null) {
+            return null;
+        }
+        String codigo = cliente.getTercero().getTipoDocumento().getCodigoTipo();
+        return codigo == null || codigo.isBlank() ? null : codigo.trim();
+    }
+
     /** Con DNI el titular es la persona de contacto; con RUC, la razón social. */
     private static String nombreTitular(boolean dni, String razonSocial, String nombreContacto) {
         String nombre = dni ? nombreContacto : razonSocial;
@@ -476,7 +484,7 @@ public class PortalClienteService {
         Usuario usuario = exigirUsuarioPortal();
         Cliente cliente = usuario.getCliente();
         return new CuentaPortalResponse(usuario.getNombres(), usuario.getCorreo(), cliente != null,
-                cliente == null ? null : cliente.getTercero().getRazonSocial());
+                cliente == null ? null : cliente.getTercero().getRazonSocial(), tipoDocumentoDe(cliente));
     }
 
     @Transactional(readOnly = true)
