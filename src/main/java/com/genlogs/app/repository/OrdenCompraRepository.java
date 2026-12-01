@@ -17,6 +17,9 @@ public interface OrdenCompraRepository extends JpaRepository<OrdenCompra, Long> 
 
     boolean existsByCotizacion_IdCotizacionAndStatus(Long idCotizacion, String status);
 
+    Optional<OrdenCompra> findFirstByCotizacion_IdCotizacionAndStatusOrderByIdOrdenCompraDesc(
+            Long idCotizacion, String status);
+
     @Query("""
             SELECT o.numeroOcCliente FROM OrdenCompra o
              WHERE o.cotizacion.idCotizacion = :id

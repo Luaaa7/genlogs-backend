@@ -62,6 +62,7 @@ class PortalCotizacionServiceTest {
     @Mock private EstadoCotizacionRepository estadoCotizacionRepository;
     @Mock private SeguimientoCotizacionRepository seguimientoCotizacionRepository;
     @Mock private OrdenCompraRepository ordenCompraRepository;
+    @Mock private OrdenCompraService ordenCompraService;
 
     private PortalCotizacionService servicio;
     private Cliente mia;
@@ -70,7 +71,7 @@ class PortalCotizacionServiceTest {
     @BeforeEach
     void setUp() {
         servicio = new PortalCotizacionService(usuarioRepository, cotizacionRepository, cotizacionDetalleRepository,
-                estadoCotizacionRepository, seguimientoCotizacionRepository, ordenCompraRepository);
+                estadoCotizacionRepository, seguimientoCotizacionRepository, ordenCompraRepository, ordenCompraService);
         mia = new Cliente();
         mia.setIdCliente(5L);
         usuario = new Usuario();
@@ -349,6 +350,33 @@ class PortalCotizacionServiceTest {
         assertEquals(new BigDecimal("18.00"), detalle.getIgv());
         assertEquals(new BigDecimal("118.00"), detalle.getTotal());
         assertEquals(0, listada.getSubtotal().add(listada.getIgv()).compareTo(listada.getTotal()));
+    }
+
+    @Test
+    void registraElNumeroDeOcDelClienteEnLaOrden() {
+        Cotizacion cotizacion = cotizacion(11L, mia, "ACEPTADA_CLIENTE");
+        cotizacion.setFechaCotizacion(null);
+        cotizacion.setFechaValidez(null);
+        OrdenCompra orden = new OrdenCompra();
+        orden.setIdOrdenCompra(40L);
+        when(cotizacionRepository.findById(11L)).thenReturn(Optional.of(cotizacion));
+        when(cotizacionRepository.findTotalesByCotizacion(11L)).thenReturn(Optional.empty());
+        when(cotizacionDetalleRepository.findByCotizacion(11L)).thenReturn(List.of());
+        when(ordenCompraRepository.findFirstByCotizacion_IdCotizacionAndStatusOrderByIdOrdenCompraDesc(11L, "A"))
+                .thenReturn(Optional.of(orden));
+        when(ordenCompraRepository.findById(40L)).thenReturn(Optional.of(orden));
+        when(ordenCompraRepository.numerosOcCliente(11L)).thenReturn(List.of("OC-4500"));
+
+        PortalCotizacionResponse respuesta = servicio.registrarOcCliente(11L, "OC-4500", null);
+
+        assertEquals("OC-4500", orden.getNumeroOcCliente());
+        assertEquals("OC-4500", respuesta.getNumeroOcCliente());
+    }
+
+    @Test
+    void sinNumeroNiPdfNoRegistraOc() {
+        BusinessException e = assertThrows(BusinessException.class, () -> servicio.registrarOcCliente(11L, "  ", null));
+        assertEquals("Indica el N.º de tu orden de compra o adjunta el PDF.", e.getMessage());
     }
 
     private static Cliente cliente(Long id) {
