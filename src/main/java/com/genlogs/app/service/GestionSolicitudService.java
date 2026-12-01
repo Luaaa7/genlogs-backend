@@ -7,6 +7,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -14,8 +17,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.genlogs.app.dto.gestion.EventoSolicitudResponse;
+import com.genlogs.app.dto.gestion.MarcarNoCotizableRequest;
 import com.genlogs.app.dto.gestion.SolicitudInternaResponse;
 import com.genlogs.app.enums.EstadoSolicitud;
+import com.genlogs.app.enums.MotivoNoCotizable;
 import com.genlogs.app.enums.TipoEventoSolicitud;
 import com.genlogs.app.enums.TipoPlazo;
 import com.genlogs.app.exception.BusinessException;
@@ -43,6 +48,10 @@ import com.genlogs.app.repository.UsuarioRepository;
 @Service
 public class GestionSolicitudService {
 
+    private static final Logger log = LoggerFactory.getLogger(GestionSolicitudService.class);
+    private static final int MENSAJE_MINIMO = 10;
+    private static final int MENSAJE_MAXIMO = 500;
+
     private static final Set<String> FINALES = Set.of(
             EstadoSolicitud.COTIZADA.name(), EstadoSolicitud.RECHAZADA.name(), EstadoSolicitud.CANCELADA.name());
     private static final String JEFE = "ROLE_JEFE_ADMINISTRATIVO";
@@ -55,6 +64,9 @@ public class GestionSolicitudService {
     private final BitacoraSolicitud bitacora;
     private final CotizacionRepository cotizacionRepository;
 
+    /** No es final para no cambiar el constructor que arman las pruebas. Spring lo inyecta. */
+    private NotificacionService notificaciones;
+
     public GestionSolicitudService(SolicitudCotizacionRepository solicitudRepository,
             SolicitudEventoRepository eventoRepository, UsuarioRepository usuarioRepository, PlazoSolicitud plazo,
             CalendarioHabil calendario, BitacoraSolicitud bitacora, CotizacionRepository cotizacionRepository) {
@@ -65,6 +77,11 @@ public class GestionSolicitudService {
         this.calendario = calendario;
         this.bitacora = bitacora;
         this.cotizacionRepository = cotizacionRepository;
+    }
+
+    @Autowired
+    void setNotificaciones(NotificacionService notificaciones) {
+        this.notificaciones = notificaciones;
     }
 
     @Transactional
@@ -135,6 +152,31 @@ public class GestionSolicitudService {
         s.setFechaLimiteInterna(plazo.fechaLimite(s.getDateCreate(), nuevo));
         guardar(s, yo, "SOLICITUD_RECLASIFICAR");
         bitacora.registrar(id, yo.getIdUsuario(), TipoEventoSolicitud.RECLASIFICA, anterior + " → " + nuevo.name());
+        return aRespuesta(s);
+    }
+
+    /**
+     * La marca como no cotizable: pasa a RECHAZADA, guarda el motivo interno y el mensaje del cliente,
+     * suelta la espera de tercero y avisa por correo. COTIZADA, RECHAZADA o CANCELADA responden 409.
+     */
+    @Transactional
+    public SolicitudInternaResponse marcarNoCotizable(Long id, MarcarNoCotizableRequest request) {
+        MotivoNoCotizable motivo = MotivoNoCotizable.desde(request == null ? null : request.motivo());
+        String mensaje = mensajeParaCliente(request == null ? null : request.mensajeCliente());
+        Usuario yo = usuarioActual();
+        SolicitudCotizacion s = abierta(id);
+        exigirAsignadoOJefe(s, yo);
+        String anterior = s.getEstadoSolicitud();
+        s.setEstadoSolicitud(EstadoSolicitud.RECHAZADA.name());
+        s.setMotivoNoCotizable(motivo.name());
+        s.setMensajeCliente(mensaje);
+        s.setPausadaDesde(null);
+        s.setMotivoPausa(null);
+        s.setFechaEstimadaTercero(null);
+        guardar(s, yo, "SOLICITUD_NO_COTIZABLE");
+        bitacora.registrar(id, yo.getIdUsuario(), TipoEventoSolicitud.NO_COTIZABLE,
+                anterior + " → RECHAZADA (" + motivo.name() + ")");
+        avisarCliente(s, mensaje);
         return aRespuesta(s);
     }
 
@@ -268,7 +310,8 @@ public class GestionSolicitudService {
                         a.getNombres()),
                 s.getCliente() == null ? null : s.getCliente().getIdCliente(),
                 s.getCotizacion() == null ? null : s.getCotizacion().getIdCotizacion(),
-                s.getCotizacion() == null ? null : s.getCotizacion().getCodigoCotizacion());
+                s.getCotizacion() == null ? null : s.getCotizacion().getCodigoCotizacion(),
+                s.getMotivoNoCotizable(), s.getMensajeCliente());
     }
 
     // ------------------------------------------------------------------ apoyo
@@ -282,6 +325,50 @@ public class GestionSolicitudService {
                     + " y ya no se puede cambiar");
         }
         return s;
+    }
+
+    private void exigirAsignadoOJefe(SolicitudCotizacion s, Usuario yo) {
+        if (esJefe()) {
+            return;
+        }
+        Usuario asignado = s.getUsuarioAsignado();
+        if (asignado == null || asignado.getIdUsuario() == null
+                || !asignado.getIdUsuario().equals(yo.getIdUsuario())) {
+            throw new AccessDeniedException(
+                    "Solo el asistente asignado o el Jefe Administrativo puede marcarla como no cotizable");
+        }
+    }
+
+    private static String mensajeParaCliente(String texto) {
+        if (texto == null || texto.isBlank()) {
+            throw new BusinessException("Escribe el mensaje para el cliente");
+        }
+        String limpio = texto.trim();
+        if (limpio.length() < MENSAJE_MINIMO || limpio.length() > MENSAJE_MAXIMO) {
+            throw new BusinessException(
+                    "El mensaje para el cliente debe tener entre 10 y 500 caracteres");
+        }
+        return limpio;
+    }
+
+    /** El cliente no tiene campanita: el aviso de un cambio de su pedido es el correo. */
+    private void avisarCliente(SolicitudCotizacion s, String mensaje) {
+        if (notificaciones == null || s.getCliente() == null || s.getCliente().getIdCliente() == null) {
+            return;
+        }
+        try {
+            String asunto = "Tu pedido " + s.getCodigoSolicitud() + " no se pudo cotizar";
+            for (Usuario usuario : usuarioRepository.findByCliente_IdClienteAndStatus(
+                    s.getCliente().getIdCliente(), "A")) {
+                if (usuario.getCorreo() == null || usuario.getCorreo().isBlank()) {
+                    continue;
+                }
+                notificaciones.enviarCorreoCliente(usuario.getCorreo(), usuario.getNombres(), asunto, mensaje);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("No se pudo avisar al cliente que la solicitud {} no se puede cotizar: {}",
+                    s.getCodigoSolicitud(), ex.getMessage());
+        }
     }
 
     private static void exigirEstado(SolicitudCotizacion s, EstadoSolicitud esperado, String mensaje) {

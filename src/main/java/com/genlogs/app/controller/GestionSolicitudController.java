@@ -9,6 +9,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.genlogs.app.dto.gestion.ConfirmarNumeroParteRequest;
 import com.genlogs.app.dto.gestion.EventoSolicitudResponse;
 import com.genlogs.app.dto.gestion.ItemIdentificacionResponse;
+import com.genlogs.app.dto.gestion.MarcarNoCotizableRequest;
 import com.genlogs.app.dto.gestion.PausarSolicitudRequest;
 import com.genlogs.app.dto.gestion.ReasignarSolicitudRequest;
 import com.genlogs.app.dto.gestion.RegistrarCostoItemRequest;
@@ -42,6 +44,7 @@ import jakarta.validation.Valid;
  * PATCH /api/solicitudes/{id}/reanudar      → EN_REVISION, plazo corrido lo pausado
  * PATCH /api/solicitudes/{id}/reclasificar  {tipoPlazo}; la 2.ª vez solo el Jefe Adm.
  * PATCH /api/solicitudes/{id}/reasignar     {idUsuario}; solo el Jefe Adm.
+ * POST  /api/solicitudes/{id}/no-cotizable  {motivo, mensajeCliente}; asistente asignado o Jefe Adm.
  * GET   /api/solicitudes/{id}/historial     cada cambio, en orden
  * GET   /api/solicitudes/vencimiento        abiertas por vencimiento con semáforo (?soloMias=true)
  * GET   /api/solicitudes/{id}/items         repuestos, con el costo vigente si ya se guardó
@@ -107,6 +110,13 @@ public class GestionSolicitudController {
     public ResponseEntity<SolicitudInternaResponse> reclasificar(@PathVariable Long id,
             @Valid @RequestBody ReclasificarSolicitudRequest request) {
         return ResponseEntity.ok(gestion.reclasificar(id, request.tipoPlazo()));
+    }
+
+    @PostMapping("/{id}/no-cotizable")
+    @PreAuthorize(GESTIONAN)
+    public ResponseEntity<SolicitudInternaResponse> noCotizable(@PathVariable Long id,
+            @RequestBody MarcarNoCotizableRequest request) {
+        return ResponseEntity.ok(gestion.marcarNoCotizable(id, request));
     }
 
     @PatchMapping("/{id}/reasignar")

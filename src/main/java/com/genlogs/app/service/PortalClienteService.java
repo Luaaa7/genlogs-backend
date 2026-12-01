@@ -595,6 +595,15 @@ public class PortalClienteService {
         return usuario;
     }
 
+    /** Solo el texto para el cliente, y solo cuando la solicitud quedó rechazada. */
+    static String mensajeNoCotizable(SolicitudCotizacion solicitud) {
+        if (solicitud == null || !EstadoSolicitud.RECHAZADA.name().equals(solicitud.getEstadoSolicitud())) {
+            return null;
+        }
+        String mensaje = solicitud.getMensajeCliente();
+        return mensaje == null || mensaje.isBlank() ? null : mensaje;
+    }
+
     /** Barra del cliente (D-14): solo etapas, nunca plazos ni motivos internos. */
     static String etapaCliente(String estado) {
         if (estado == null) {
@@ -647,6 +656,7 @@ public class PortalClienteService {
                 .idCotizacion(idCotizacionVisible(solicitud))
                 .asunto(solicitud.getAsunto())
                 .descripcion(solicitud.getDescripcion())
+                .mensajeNoCotizable(mensajeNoCotizable(solicitud))
                 .items(items)
                 .build();
     }
