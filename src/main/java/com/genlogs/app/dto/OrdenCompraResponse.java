@@ -45,4 +45,6 @@ public class OrdenCompraResponse {
     private String avisoMonto;
     private Boolean ocLeidaAuto;
     private Boolean ocConfirmada;
+    /** v3.4: confirmada sin OC del cliente (el respaldo es la aceptación de la cotización). */
+    private Boolean sinOcCliente;
 }
