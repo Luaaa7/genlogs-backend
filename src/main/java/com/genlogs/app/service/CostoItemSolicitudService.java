@@ -120,7 +120,7 @@ public class CostoItemSolicitudService {
                 .orElseThrow(() -> new ResourceNotFoundException("Repuesto no encontrado en esta solicitud"));
     }
 
-    /** Proveedor local, eBay, Amazon, AliExpress, Alibaba u Otro. Mercado Libre no entra por aquí. */
+    /** Proveedor local, eBay, Amazon, Mercado Libre u Otro. */
     static String codigoFuente(String crudo) {
         if (crudo == null || crudo.isBlank()) {
             throw new BusinessException("Indica la fuente");
@@ -130,11 +130,10 @@ public class CostoItemSolicitudService {
             case "PROVEEDOR", "PROVEEDORLOCAL" -> "PROVEEDOR";
             case "EBAY" -> "EBAY";
             case "AMAZON" -> "AMAZON";
-            case "ALIEXPRESS" -> "ALIEXPRESS";
-            case "ALIBABA" -> "ALIBABA";
+            case "MERCADOLIBRE", "MERCADO_LIBRE" -> "MERCADO_LIBRE";
             case "OTRO" -> "OTRO";
             default -> throw new BusinessException(
-                    "La fuente debe ser Proveedor local, eBay, Amazon, AliExpress, Alibaba u Otro");
+                    "La fuente debe ser Proveedor local, eBay, Amazon, Mercado Libre u Otro");
         };
     }
 

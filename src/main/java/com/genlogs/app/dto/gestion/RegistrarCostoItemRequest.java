@@ -12,7 +12,7 @@ import jakarta.validation.constraints.Size;
 /**
  * Costo hallado para un ítem, sin URL. Flete, seguro y aduana van en soles.
  * tipoCambio hace falta cuando la moneda no es PEN.
- * fuente: Proveedor local, eBay, Amazon, AliExpress, Alibaba u Otro.
+ * fuente: Proveedor local, eBay, Amazon, Mercado Libre u Otro.
  * Si es Otro, fuenteDetalle lleva el nombre libre.
  */
 public record RegistrarCostoItemRequest(

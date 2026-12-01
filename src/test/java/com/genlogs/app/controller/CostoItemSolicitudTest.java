@@ -101,7 +101,7 @@ class CostoItemSolicitudTest {
 
         mockMvc.perform(put(ruta(id, primerItem(id))).with(user(asistente).roles("ASISTENTE_LOGISTICO"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpo("Alibaba", null, "20.00", "PEN", null, null, null, null, "IMPORTADO")))
+                        .content(cuerpo("Mercado Libre", null, "20.00", "PEN", null, null, null, null, "IMPORTADO")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.origen").value("IMPORTADO"))
                 .andExpect(jsonPath("$.tieneCosto").value(true));
@@ -161,6 +161,22 @@ class CostoItemSolicitudTest {
         mockMvc.perform(put(ruta(id, primerItem(id))).with(user(asistente).roles("ASISTENTE_LOGISTICO"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(cuerpo("Otro", "  ", "10", "PEN", null, null, null, null, "NACIONAL")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void mercadoLibreSeGuardaYAliExpressYaNoSeAcepta() throws Exception {
+        long id = crearPedidoEnRevision();
+        long item = primerItem(id);
+        mockMvc.perform(put(ruta(id, item)).with(user(asistente).roles("ASISTENTE_LOGISTICO"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpo("MERCADO_LIBRE", null, "29.90", "PEN", null, null, null, null, "NACIONAL")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fuente").value("MERCADO_LIBRE"));
+
+        mockMvc.perform(put(ruta(id, item)).with(user(asistente).roles("ASISTENTE_LOGISTICO"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpo("AliExpress", null, "10", "PEN", null, null, null, null, "NACIONAL")))
                 .andExpect(status().isBadRequest());
     }
 
