@@ -401,23 +401,39 @@ public class OrdenCompraService {
                     "La orden ya está " + ordenCompra.getEstadoOrdenCompra().getNombreEstado().toLowerCase()
                             + ". La OC del cliente solo se corrige mientras no esté cerrada.");
         }
-        ordenCompra.setNumeroOcCliente(request.getNumeroOc().trim());
-        ordenCompra.setMontoOcCliente(request.getMonto());
-        if (request.getFechaEmision() != null) {
-            ordenCompra.setFechaEmisionCliente(request.getFechaEmision());
-        }
-        if (request.getMoneda() != null) {
-            ordenCompra.setMonedaOcCliente(codigoMonedaOc(request.getMoneda()));
+        String comentario;
+        if (request.esSinOcCliente()) {
+            // v3.4 (BPMN 3, OC_SinOC): sin número inventado; el respaldo es la aceptación de la cotización.
+            Cotizacion cotizacion = ordenCompra.getCotizacion();
+            String moneda = codigoMoneda(cotizacion);
+            BigDecimal total = cotizacionRepository.findTotalesByCotizacion(cotizacion.getIdCotizacion())
+                    .map(t -> nuloCero(t.getTotal()))
+                    .orElse(BigDecimal.ZERO);
+            ordenCompra.setNumeroOcCliente(null);
+            ordenCompra.setMontoOcCliente(total);
+            ordenCompra.setMonedaOcCliente(codigoMonedaOc(moneda));
+            ordenCompra.setFechaEmisionCliente(null);
+            comentario = "El cliente no emite OC: respaldo, la aceptación de la cotización "
+                    + cotizacion.getCodigoCotizacion() + " · monto según la cotización " + total + " " + moneda + ".";
+        } else {
+            ordenCompra.setNumeroOcCliente(request.getNumeroOc().trim());
+            ordenCompra.setMontoOcCliente(request.getMonto());
+            if (request.getFechaEmision() != null) {
+                ordenCompra.setFechaEmisionCliente(request.getFechaEmision());
+            }
+            if (request.getMoneda() != null) {
+                ordenCompra.setMonedaOcCliente(codigoMonedaOc(request.getMoneda()));
+            }
+            comentario = "OC del cliente " + ordenCompra.getNumeroOcCliente() + " · monto " + request.getMonto()
+                    + (request.getMoneda() != null ? " " + request.getMoneda().toUpperCase(Locale.ROOT) : "") + ".";
         }
         Usuario usuario = usuarioActual();
         ordenCompra.setOcConfirmadaPor(usuario);
         ordenCompra.setUserUpdate(usuario.getNombreUsuario());
-        ordenCompra.setProcessUpdate("CONFIRMAR_OC_CLIENTE");
+        ordenCompra.setProcessUpdate(request.esSinOcCliente() ? "CONFIRMAR_SIN_OC_CLIENTE" : "CONFIRMAR_OC_CLIENTE");
         ordenCompra.setDateUpdate(LocalDateTime.now());
         ordenCompra = ordenCompraRepository.save(ordenCompra);
-        registrarSeguimiento(ordenCompra, null, usuario, "OC_CLIENTE",
-                "OC del cliente " + ordenCompra.getNumeroOcCliente() + " · monto " + request.getMonto()
-                        + (request.getMoneda() != null ? " " + request.getMoneda().toUpperCase(Locale.ROOT) : "") + ".");
+        registrarSeguimiento(ordenCompra, null, usuario, "OC_CLIENTE", comentario);
         return toResponse(ordenCompra);
     }
 
@@ -486,9 +502,18 @@ public class OrdenCompraService {
                 .montoOcCliente(oc.getMontoOcCliente())
                 .ocLeidaAuto(oc.isOcLeidaAuto())
                 .ocConfirmada(oc.getOcConfirmadaPor() != null)
+                .sinOcCliente(esSinOcCliente(oc))
                 .build();
-        aplicarAviso(respuesta, oc, total);
+        if (!Boolean.TRUE.equals(respuesta.getSinOcCliente())) {
+            aplicarAviso(respuesta, oc, total);
+        }
         return respuesta;
+    }
+
+    /** v3.4: confirmada y sin número de OC del cliente = el cliente no emite OC (hasta ahora el número era obligatorio). */
+    static boolean esSinOcCliente(OrdenCompra oc) {
+        return oc.getOcConfirmadaPor() != null
+                && (oc.getNumeroOcCliente() == null || oc.getNumeroOcCliente().isBlank());
     }
 
     /** Subir, confirmar y los GET usan este mismo cálculo. */
