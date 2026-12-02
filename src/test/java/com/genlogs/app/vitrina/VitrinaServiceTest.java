@@ -5,6 +5,7 @@ import com.genlogs.app.enums.RolSistema;
 import com.genlogs.app.enums.TipoAviso;
 import com.genlogs.app.enums.TipoRepuesto;
 import com.genlogs.app.exception.BusinessException;
+import com.genlogs.app.exception.ResourceNotFoundException;
 import com.genlogs.app.model.CategoriaProducto;
 import com.genlogs.app.model.Producto;
 import com.genlogs.app.model.ProductoImagen;
@@ -22,6 +23,7 @@ import com.genlogs.app.sourcing.HistorialSourcingRepository;
 import com.genlogs.app.vitrina.dto.ConvertirProductoRequest;
 import com.genlogs.app.vitrina.dto.ProductoVitrinaResponse;
 import com.genlogs.app.vitrina.dto.RepuestoPublicoResponse;
+import com.genlogs.app.vitrina.dto.VerificarImagenRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -346,6 +348,70 @@ class VitrinaServiceTest {
             assertThat(r.urlImagen()).isNull();
             assertThat(r.plazoEntrega()).isEqualTo(VitrinaService.PLAZO_NACIONAL);
         });
+    }
+
+    @Test
+    void unaFotoDelCatalogoSeVerificaSinVolverASubirla() {
+        borrador("125");
+        ProductoImagen delCatalogo = imagen(false);
+        delCatalogo.setIdProductoImagen(9L);
+        when(imagenRepo.findByProducto_IdProductoAndStatus(101L, "A")).thenReturn(List.of(delCatalogo));
+
+        ProductoVitrinaResponse r = servicio.verificarImagen(101L, 9L, new VerificarImagenRequest(FuenteImagen.RECEPCION));
+
+        assertThat(delCatalogo.estaVerificada()).isTrue();
+        assertThat(delCatalogo.getFuenteImagen()).isEqualTo(FuenteImagen.RECEPCION);
+        assertThat(delCatalogo.getUrlImagen()).isEqualTo("https://res.cloudinary.com/x/1.jpg");
+        assertThat(r.tieneImagenVerificada()).isTrue();
+        verify(imagenRepo).save(delCatalogo);
+    }
+
+    @Test
+    void unaFotoYaVerificadaNoCambiaDeFuente() {
+        borrador("125");
+        ProductoImagen verificada = imagen(true);
+        verificada.setIdProductoImagen(9L);
+        when(imagenRepo.findByProducto_IdProductoAndStatus(101L, "A")).thenReturn(List.of(verificada));
+
+        servicio.verificarImagen(101L, 9L, new VerificarImagenRequest(FuenteImagen.CLIENTE));
+
+        assertThat(verificada.getFuenteImagen()).isEqualTo(FuenteImagen.RECEPCION);
+        verify(imagenRepo, never()).save(any(ProductoImagen.class));
+    }
+
+    @Test
+    void noSeVerificaUnaFotoDeOtroProducto() {
+        borrador("125");
+        when(imagenRepo.findByProducto_IdProductoAndStatus(101L, "A")).thenReturn(List.of());
+
+        assertThatThrownBy(() -> servicio.verificarImagen(101L, 9L, new VerificarImagenRequest(FuenteImagen.RECEPCION)))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(imagenRepo, never()).save(any(ProductoImagen.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void unaFotoDelCatalogoVerificadaLlegaALaLandingYAlPortal() {
+        Producto p = Producto.builder().idProducto(101L).categoriaProducto(filtros).unidadMedida(unidad)
+                .codigoProducto("GLB-000101").nombreProducto("Filtro").precioReferencial(new BigDecimal("125"))
+                .estadoPublicacion(EstadoPublicacion.PUBLICADO).build();
+        ProductoImagen delCatalogo = imagen(false);
+        delCatalogo.setIdProductoImagen(9L);
+        delCatalogo.setProducto(p);
+        when(productoRepo.findById(101L)).thenReturn(Optional.of(p));
+        when(imagenRepo.findByProducto_IdProductoAndStatus(101L, "A")).thenReturn(List.of(delCatalogo));
+        when(productoRepo.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(p));
+        when(imagenRepo.findByProducto_IdProductoInAndStatus(anyCollection(), eq("A"))).thenReturn(List.of(delCatalogo));
+
+        assertThat(servicio.catalogoPublico(null, null, null)).singleElement()
+                .satisfies(r -> assertThat(r.urlImagen()).isNull());
+
+        servicio.verificarImagen(101L, 9L, new VerificarImagenRequest(FuenteImagen.PROVEEDOR));
+
+        assertThat(servicio.catalogoPublico(null, null, null)).singleElement()
+                .satisfies(r -> assertThat(r.urlImagen()).isEqualTo("https://res.cloudinary.com/x/1.jpg"));
+        assertThat(servicio.repuestosPortal(null, null, null)).singleElement()
+                .satisfies(r -> assertThat(r.urlImagen()).isEqualTo("https://res.cloudinary.com/x/1.jpg"));
     }
 
     @Test

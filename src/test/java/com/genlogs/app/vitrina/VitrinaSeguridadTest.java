@@ -69,6 +69,23 @@ class VitrinaSeguridadTest {
                 .andExpect(status().isForbidden());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"JEFE_ADMINISTRATIVO", "GERENTE_GENERAL", "ASISTENTE_ADMINISTRATIVO", "CLIENTE"})
+    void soloElAsistenteLogisticoVerificaUnaFotoDelCatalogo(String rol) throws Exception {
+        mockMvc.perform(post("/api/vitrina/productos/1/imagenes/1/verificar").with(user("u").roles(rol))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fuente\":\"RECEPCION\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void verificarUnaFotoSinFuenteResponde400() throws Exception {
+        mockMvc.perform(post("/api/vitrina/productos/1/imagenes/1/verificar").with(user("logistico").roles("ASISTENTE_LOGISTICO"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+
     @Test
     void unRepuestoQueNoExisteResponde404() throws Exception {
         mockMvc.perform(get("/api/public/catalogo/repuestos/999999")).andExpect(status().isNotFound());
